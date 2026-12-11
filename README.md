@@ -238,3 +238,9 @@ Open **Property Knowledge** (mobile: More) to see the brand registry automatical
 Ask Brain can now retrieve approved property knowledge and completed work-order resolutions in addition to existing documents, assets and field notes. Choose an asset in the AI screen to prioritize its exact model and associated repairs. Model-specific knowledge without an asset is matched only when an exact model identifier appears in the question. Brand-level knowledge is not a substitute for model-specific instructions; check manufacturer documentation. Records are scoped to the selected property; this is retrieval-augmented memory, not model-weight training. Raw manuals are still searchable property-wide, and AI must verify applicability to the selected model. No automatic internet scraping or independent source verification is performed.
 
 The knowledge table is created automatically on existing databases. Test the Docker backend with `pytest -q tests/test_property_knowledge.py` (install requirements-dev.txt first).
+
+## Commercial Licensing
+
+Original proprietary material is reserved to Jason Paul Edwards. Commercial use, redistribution, resale and white-label licensing require prior written authorization and agreed licensing fees, except where existing licenses, applicable law or GitHub terms permit otherwise. Third-party materials retain their respective licenses.
+
+For pricing and licensing inquiries, visit [jasonpauledwards.com](https://jasonpauledwards.com/). See [LICENSE](LICENSE) for applicable terms.
