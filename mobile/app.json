@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Building Brain",
+    "slug": "building-brain",
+    "version": "0.2.0",
+    "orientation": "portrait",
+    "android": {
+      "package": "com.buildingbrain.mobile",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "com.buildingbrain.mobile"
+    },
+    "userInterfaceStyle": "dark"
+  }
+}

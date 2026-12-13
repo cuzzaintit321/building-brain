@@ -10,6 +10,13 @@ function showApp(){$('#login').classList.add('hidden');$('#app').classList.remov
 async function start(){try{let s=await api('/session');if(s.authenticated){showApp();await refresh();autoLocate()}else showLogin()}catch(e){showLogin()}}
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/login',json('POST',{password:$('#password').value}));$('#password').value='';$('#login-error').textContent='';showApp();await refresh();autoLocate()}catch(err){$('#login-error').textContent=err.message}});
 $('#logout').onclick=async()=>{await api('/logout',{method:'POST'});showLogin()};
+$('#sync-workspace').onclick=async event=>{
+  const button=event.currentTarget;
+  button.disabled=true;
+  try{await refresh();toast('Workspace refreshed');}
+  catch(error){toast(error.message);}
+  finally{button.disabled=false;}
+};
 async function refresh(){state.properties=await api('/properties');if(!state.properties.some(p=>p.id===state.property))state.property=state.properties[0]?.id||null;renderProperties();await loadData();render()}
 function renderProperties(){const p=$('#property');p.innerHTML=state.properties.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');p.value=state.property;$('#property-label').textContent=state.properties.find(x=>x.id===state.property)?.name||'No property'}
 $('#property').addEventListener('change',async e=>{state.property=Number(e.target.value);await loadData();render()});

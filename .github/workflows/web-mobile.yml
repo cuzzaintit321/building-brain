@@ -1,0 +1,44 @@
+name: Web and mobile
+on:
+  push:
+    branches: [main, web-mobile]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q tests/test_web_mobile.py tests/test_property_knowledge.py
+      - run: node --check static/app.js && node --test tests/test_geolocation.cjs
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npx expo export --platform ios --output-dir dist-ios
+      - run: npx expo prebuild --platform android --no-install
+      - run: cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Building-Brain-Android-preview
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14

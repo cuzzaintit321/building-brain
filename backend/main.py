@@ -373,3 +373,27 @@ async def ask(x:Question):
         except Exception:pass
     answer='Relevant records found (source excerpts; AI synthesis unavailable):\n\n'+'\n\n'.join(f"[{i+1}] {s['label']}: {s['excerpt']}" for i,s in enumerate(found[:5]))+'\n\nVerify these details against current building records before taking action.'
     return {'answer':answer,'sources':found,'mode':'evidence'}
+
+
+class OrderProgress(BaseModel):
+    property_id: int
+    previous: str
+    status: str
+
+
+@app.patch('/api/orders/{oid}/status', dependencies=[Depends(auth)])
+def advance_order(oid: int, change: OrderProgress):
+    """Change only status, preserving edits made in the web workspace."""
+    if (change.previous, change.status) not in {
+        ('Open', 'In Progress'), ('In Progress', 'Completed')
+    }:
+        raise HTTPException(422, 'Expected Open → In Progress → Completed')
+    with db() as conn:
+        result = conn.execute(
+            'UPDATE orders SET status=?, completed_at=? '
+            'WHERE id=? AND property_id=? AND status=?',
+            (change.status, today() if change.status == 'Completed' else '',
+             oid, change.property_id, change.previous))
+        if not result.rowcount:
+            raise HTTPException(409, 'Order changed. Refresh before updating.')
+    return {'id': oid, 'status': change.status}

@@ -1,4 +1,14 @@
-const CACHE='bb2-shell-knowledge-v3';const SHELL=['/','/static/app.css','/static/app.js','/static/geolocation.js','/static/icon.svg','/manifest.webmanifest'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL))));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).pathname.startsWith('/api/'))return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)));});
+const CACHE='bb2-shell-mobile-v4';
+const SHELL=['/','/static/app.css','/static/app.js','/static/geolocation.js','/static/icon.svg','/manifest.webmanifest'];
+self.addEventListener('install',event=>event.waitUntil(
+  caches.open(CACHE).then(cache=>cache.addAll(SHELL))
+));
+self.addEventListener('activate',event=>event.waitUntil(
+  caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('bb2-shell-')&&key!==CACHE)
+    .map(key=>caches.delete(key))))
+));
+self.addEventListener('fetch',event=>{
+  const url=new URL(event.request.url);
+  if(event.request.method!=='GET'||url.origin!==self.location.origin||!SHELL.includes(url.pathname))return;
+  event.respondWith(fetch(event.request).catch(()=>caches.match(url.pathname)));
+});

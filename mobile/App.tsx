@@ -1,0 +1,179 @@
+import React, {useRef, useState} from 'react';
+import {
+  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
+  ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
+
+type Property = {id:number; name:string; address:string};
+type Item = {
+  id:number; title?:string; name?:string; text?:string; status?:string; description?:string;
+  location?:string; model?:string; manufacturer?:string; asset_name?:string; priority?:string;
+  next_due?:string; checklist?:string; due_date?:string; assignee?:string; created_at?:string;
+};
+type Tab = 'orders'|'assets'|'pm'|'notes';
+const tabs:Record<Tab,string> = {orders:'Work orders',assets:'Equipment',pm:'Scheduled',notes:'Notes'};
+const paths = Object.keys(tabs) as Tab[];
+const empty = ():Record<Tab,Item[]> => ({orders:[],assets:[],pm:[],notes:[]});
+
+class Expired extends Error {}
+async function request<T>(server:string, path:string, method='GET', data?:unknown):Promise<T> {
+  const controller = new AbortController();
+  const timeout = setTimeout(()=>controller.abort(), 25000);
+  try {
+    const response = await fetch(server+'/api/'+path, {
+      method, credentials:'include', signal:controller.signal,
+      headers: data instanceof FormData ? {} : {'Content-Type':'application/json'},
+      body: data instanceof FormData ? data : JSON.stringify(data),
+    });
+    if (response.status===401) throw new Expired(path==='login'?'Check your password.':'Sign in again.');
+    if (response.status===409) throw Error('The order changed on another device. Refresh and try again.');
+    if (!response.ok) throw Error('Request failed ('+response.status+'). Refresh before retrying.');
+    return await response.json();
+  } finally {clearTimeout(timeout);}
+}
+
+export default function App(){
+  return <SafeAreaProvider><SafeAreaView style={s.fill}><StatusBar barStyle="light-content"/>
+    <KeyboardAvoidingView style={s.fill} behavior={Platform.OS==='ios'?'padding':undefined}>
+      <Workspace/>
+    </KeyboardAvoidingView></SafeAreaView></SafeAreaProvider>;
+}
+
+function Workspace(){
+  const [url,setUrl]=useState(''), [password,setPassword]=useState('');
+  const [server,setServer]=useState(''), [properties,setProperties]=useState<Property[]>([]);
+  const [site,setSite]=useState<Property|null>(null), [tab,setTab]=useState<Tab>('orders');
+  const [records,setRecords]=useState(empty), [draft,setDraft]=useState('');
+  const [query,setQuery]=useState(''), [busy,setBusy]=useState(false);
+  const lock=useRef(false);
+  function clear(){
+    setServer('');setSite(null);setProperties([]);setRecords(empty());setDraft('');
+    setPassword('');setQuery('');setTab('orders');
+  }
+  async function run(fn:()=>Promise<void>){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);
+    try {await fn();}
+    catch(error){
+      if(error instanceof Expired)clear();
+      Alert.alert('Building Brain',error instanceof Error?error.message:'Check your connection.');
+    } finally {lock.current=false;setBusy(false);}
+  }
+  async function login(){
+    const origin=url.trim().replace(/\/+$/,'');
+    if(!/^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(origin)||!password)
+      throw Error('Enter your trusted HTTPS server address without a path, and your workspace password.');
+    await request(origin,'login','POST',{password});
+    setPassword('');
+    const list=await request<Property[]>(origin,'properties');
+    setServer(origin);setProperties(list);
+  }
+  async function load(p:Property){
+    const results=await Promise.all(paths.map(k=>request<Item[]>(server,k+'?property_id='+p.id)));
+    setRecords({orders:results[0],assets:results[1],pm:results[2],notes:results[3]});
+    setSite(p);
+  }
+  async function refresh(){
+    if(site)await load(site);
+    else setProperties(await request<Property[]>(server,'properties'));
+  }
+  async function create(){
+    if(!site||!draft.trim())return;
+    if(tab==='orders')await request(server,'orders','POST',{property_id:site.id,title:draft.trim()});
+    else {
+      const form=new FormData();
+      form.append('property_id',String(site.id));form.append('text',draft.trim());
+      await request(server,'notes','POST',form);
+    }
+    setDraft('');setQuery('');await load(site);
+  }
+  function progress(item:Item){
+    if(!site)return;
+    const selected=site;
+    const pm=tab==='pm';
+    const next=item.status==='Open'?'In Progress':'Completed';
+    const label=pm?'Complete maintenance':next==='Completed'?'Complete order':'Start order';
+    Alert.alert(label,item.title,[
+      {text:'Cancel',style:'cancel'},
+      {text:label,onPress:()=>run(async()=>{
+        if(pm)await request(server,'pm/'+item.id+'/complete','POST');
+        else await request(server,'orders/'+item.id+'/status','PATCH',
+          {property_id:selected.id,previous:item.status,status:next});
+        await load(selected);
+      })},
+    ]);
+  }
+  function button(label:string,action:()=>void,primary=false){
+    return <Pressable accessibilityRole="button" disabled={busy} onPress={action}
+      style={({pressed})=>[s.button,primary&&s.primary,(pressed||busy)&&s.dim]}>
+      <Text style={primary?s.dark:s.accent}>{label}</Text></Pressable>;
+  }
+  const visible=records[tab].filter(item=>Object.values(item).join(' ').toLowerCase()
+    .includes(query.trim().toLowerCase()));
+  return <View style={s.fill}>
+    <View style={[s.line,s.header]}><Text style={s.brand}>Building Brain<Text style={s.accent}>.</Text></Text>
+      {busy?<ActivityIndicator color="#56e6be"/>:server?button('Sign out',()=>run(async()=>{
+        try{await request(server,'logout','POST');}finally{clear();}
+      })):null}</View>
+    {!server?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
+      <Text style={s.kicker}>FIELD OPERATIONS</Text><Text style={s.title}>Connect to your workspace</Text>
+      <Text style={s.muted}>Use the same trusted HTTPS address and password as the web app.</Text>
+      <Text style={s.label}>Server address</Text>
+      <TextInput style={s.input} autoCapitalize="none" autoCorrect={false} keyboardType="url"
+        placeholder="https://your-server.example" placeholderTextColor="#90a6be" value={url}
+        editable={!busy} onChangeText={setUrl}/>
+      <Text style={s.label}>Workspace password</Text>
+      <TextInput style={s.input} secureTextEntry autoCapitalize="none" value={password}
+        editable={!busy} onChangeText={setPassword} onSubmitEditing={()=>run(login)}/>
+      {button('Sign in',()=>run(login),true)}
+    </ScrollView>:<ScrollView key={String(site?.id)+tab} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={busy}
+         tintColor="#56e6be" onRefresh={()=>run(refresh)}/>}>
+      {!site?<><Text style={s.title}>Choose a property</Text>
+        {!properties.length&&<Text style={s.muted}>Create a property on the web, then pull to refresh.</Text>}
+        {properties.map(p=><Pressable accessibilityRole="button" key={p.id} style={s.card} disabled={busy}
+          onPress={()=>run(()=>load(p))}><Text style={s.label}>{p.name}</Text>
+          {!!p.address&&<Text style={s.muted}>{p.address}</Text>}</Pressable>)}</>:
+        <><View style={s.line}><Text style={s.kicker}>PROPERTY</Text>
+          {button('Switch',()=>{setSite(null);setQuery('');setDraft('');setTab('orders');})}</View>
+          <Text style={s.title}>{site.name}</Text>
+          <View style={s.wrap}>{paths.map(k=><Pressable key={k} disabled={busy}
+            accessibilityRole="tab" accessibilityState={{selected:k===tab}}
+            style={[s.chip,tab===k&&s.primary]} onPress={()=>{setTab(k);setQuery('');setDraft('');}}>
+            <Text style={tab===k?s.dark:s.label}>{tabs[k]} · {records[k].length}</Text></Pressable>)}</View>
+          {(tab==='orders'||tab==='notes')&&<View style={s.line}>
+            <TextInput style={[s.input,s.grow]} value={draft} editable={!busy}
+              placeholder={tab==='orders'?'New work order':'New field note'} placeholderTextColor="#90a6be"
+              maxLength={tab==='orders'?180:2000} onChangeText={setDraft}/>
+            {button('Add',()=>run(create),true)}</View>}
+          <TextInput style={s.input} value={query} placeholder={'Search '+tabs[tab].toLowerCase()}
+            placeholderTextColor="#90a6be" onChangeText={setQuery}/>
+          {!visible.length&&<Text style={s.muted}>No matching records. Pull down to refresh.</Text>}
+          {visible.map(item=><View key={item.id} style={s.card}>
+            <Text style={s.kicker}>{[item.priority,item.status,item.next_due&&'Due '+item.next_due,
+              item.due_date&&'Due '+item.due_date,tab==='notes'&&item.created_at].filter(Boolean).join(' · ')}</Text>
+            <Text style={s.label}>{item.title||item.name||item.text}</Text>
+            {[item.asset_name,item.location,[item.manufacturer,item.model].filter(Boolean).join(' '),
+              item.assignee,item.description,item.checklist].map((v,i)=>v?<Text key={i} style={s.muted}>{v}</Text>:null)}
+            {tab==='orders'&&['Open','In Progress'].includes(item.status||'')&&
+              button(item.status==='Open'?'Start order':'Complete order',()=>progress(item))}
+            {tab==='pm'&&button('Mark done',()=>progress(item))}
+          </View>)}
+        </>}
+    </ScrollView>}
+  </View>;
+}
+const s=StyleSheet.create({
+  fill:{flex:1,backgroundColor:'#08121f'},grow:{flex:1},
+  header:{paddingHorizontal:18,minHeight:68,borderBottomColor:'#233b51',borderBottomWidth:1},
+  body:{padding:18,gap:14,paddingBottom:60},line:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},
+  wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},brand:{fontSize:22,fontWeight:'800',color:'white'},
+  title:{fontSize:27,color:'white',fontWeight:'700'},label:{color:'#f0f6ff',fontSize:17,fontWeight:'600'},
+  kicker:{fontWeight:'700',color:'#56e6be',letterSpacing:1,fontSize:12},
+  muted:{color:'#adc0d5',fontSize:15,lineHeight:22},card:{padding:16,backgroundColor:'#102338',borderRadius:16,gap:8},
+  input:{borderColor:'#38516a',borderWidth:1,borderRadius:10,color:'white',paddingHorizontal:12,minHeight:48,fontSize:16},
+  button:{minHeight:46,paddingHorizontal:15,justifyContent:'center',alignItems:'center',backgroundColor:'#193249',borderRadius:10},
+  chip:{padding:11,backgroundColor:'#193249',borderRadius:10},primary:{backgroundColor:'#56e6be'},
+  accent:{color:'#56e6be',fontWeight:'700'},dark:{color:'#08121f',fontWeight:'700'},dim:{opacity:.6},
+});
