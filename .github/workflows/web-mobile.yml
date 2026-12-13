@@ -16,6 +16,7 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q tests/test_web_mobile.py tests/test_property_knowledge.py
       - run: node --check static/app.js && node --test tests/test_geolocation.cjs
+      - run: pip install playwright && python tests/browser_sync.py
   mobile:
     runs-on: ubuntu-latest
     timeout-minutes: 35

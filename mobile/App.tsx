@@ -1,6 +1,6 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
+  ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
   ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
@@ -47,7 +47,42 @@ function Workspace(){
   const [records,setRecords]=useState(empty), [draft,setDraft]=useState('');
   const [query,setQuery]=useState(''), [busy,setBusy]=useState(false);
   const lock=useRef(false);
+  const [connection,setConnection]=useState('Connecting…');
+  const version=useRef<number|null>(null);
+  useEffect(()=>{
+    if(!server)return;
+    let alive=true, checking=false;
+    async function sync(){
+      if(!alive||checking||lock.current||AppState.currentState!=='active')return;
+      checking=true;
+      try{
+        const {revision}=await request<{revision:number}>(server,'sync');
+        if(!alive||lock.current)return;
+        if(!Number.isInteger(revision))throw Error('Invalid revision');
+        if(version.current!==revision){
+          const list=await request<Property[]>(server,'properties');
+          const current=list.find(p=>p.id===site?.id);
+          const data=current?await readRecords(current):empty();
+          if(!alive||lock.current)return;
+          setProperties(list);
+          setSite(current||null);
+          setRecords(data);
+          version.current=revision;
+        }
+        setConnection('Connected');
+      }catch(error){
+        if(!alive)return;
+        if(error instanceof Expired){clear();Alert.alert('Building Brain','Sign in again.');}
+        else setConnection('Reconnecting…');
+      }finally{checking=false;}
+    }
+    sync();
+    const timer=setInterval(sync,5000);
+    const listener=AppState.addEventListener('change',state=>{if(state==='active')sync();});
+    return ()=>{alive=false;clearInterval(timer);listener.remove();};
+  },[server,site?.id,busy]);
   function clear(){
+    version.current=null;setConnection('Connecting…');
     setServer('');setSite(null);setProperties([]);setRecords(empty());setDraft('');
     setPassword('');setQuery('');setTab('orders');
   }
@@ -69,9 +104,12 @@ function Workspace(){
     const list=await request<Property[]>(origin,'properties');
     setServer(origin);setProperties(list);
   }
-  async function load(p:Property){
+  async function readRecords(p:Property){
     const results=await Promise.all(paths.map(k=>request<Item[]>(server,k+'?property_id='+p.id)));
-    setRecords({orders:results[0],assets:results[1],pm:results[2],notes:results[3]});
+    return {orders:results[0],assets:results[1],pm:results[2],notes:results[3]};
+  }
+  async function load(p:Property){
+    setRecords(await readRecords(p));
     setSite(p);
   }
   async function refresh(){
@@ -116,6 +154,7 @@ function Workspace(){
       {busy?<ActivityIndicator color="#56e6be"/>:server?button('Sign out',()=>run(async()=>{
         try{await request(server,'logout','POST');}finally{clear();}
       })):null}</View>
+    {!!server&&<Text style={s.connection} numberOfLines={1}>{connection} · {server}</Text>}
     {!server?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
       <Text style={s.kicker}>FIELD OPERATIONS</Text><Text style={s.title}>Connect to your workspace</Text>
       <Text style={s.muted}>Use the same trusted HTTPS address and password as the web app.</Text>
@@ -165,6 +204,7 @@ function Workspace(){
   </View>;
 }
 const s=StyleSheet.create({
+  connection:{color:"#9edecd",paddingHorizontal:18,paddingTop:8,fontSize:13},
   fill:{flex:1,backgroundColor:'#08121f'},grow:{flex:1},
   header:{paddingHorizontal:18,minHeight:68,borderBottomColor:'#233b51',borderBottomWidth:1},
   body:{padding:18,gap:14,paddingBottom:60},line:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},

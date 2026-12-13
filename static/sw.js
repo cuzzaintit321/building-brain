@@ -1,4 +1,4 @@
-const CACHE='bb2-shell-mobile-v4';
+const CACHE='bb2-shell-mobile-v5';
 const SHELL=['/','/static/app.css','/static/app.js','/static/geolocation.js','/static/icon.svg','/manifest.webmanifest'];
 self.addEventListener('install',event=>event.waitUntil(
   caches.open(CACHE).then(cache=>cache.addAll(SHELL))

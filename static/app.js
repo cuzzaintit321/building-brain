@@ -5,8 +5,8 @@ const tabNames={dashboard:'Overview',orders:'Work Orders',assets:'Equipment',pm:
 async function api(path,opt={}){const r=await fetch('/api'+path,{credentials:'same-origin',...opt});let d;try{d=await r.json()}catch{d={detail:'Unexpected server response'}}if(!r.ok){if(r.status===401){showLogin()}throw Error(typeof d.detail==='string'?d.detail:'Request failed')}return d}
 const json=(method,data)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 function toast(s){$('#toast').textContent=s;$('#toast').classList.remove('hidden');setTimeout(()=>$('#toast').classList.add('hidden'),3000)}
-function showLogin(){$('#login').classList.remove('hidden');$('#app').classList.add('hidden')}
-function showApp(){$('#login').classList.add('hidden');$('#app').classList.remove('hidden')}
+function showLogin(){syncVersion=null;$('#login').classList.remove('hidden');$('#app').classList.add('hidden')}
+function showApp(){syncVersion=null;$('#login').classList.add('hidden');$('#app').classList.remove('hidden')}
 async function start(){try{let s=await api('/session');if(s.authenticated){showApp();await refresh();autoLocate()}else showLogin()}catch(e){showLogin()}}
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/login',json('POST',{password:$('#password').value}));$('#password').value='';$('#login-error').textContent='';showApp();await refresh();autoLocate()}catch(err){$('#login-error').textContent=err.message}});
 $('#logout').onclick=async()=>{await api('/logout',{method:'POST'});showLogin()};
@@ -23,7 +23,7 @@ $('#property').addEventListener('change',async e=>{state.property=Number(e.targe
 async function loadData(){if(!state.property)return;const id=state.property;const [assets,orders,pm,docs,notes,dashboard,knowledge]=await Promise.all(['/assets','/orders','/pm','/documents','/notes','/dashboard','/knowledge'].map(p=>api(p+'?property_id='+id)));if(state.property===id)Object.assign(state,{assets,orders,pm,docs,notes,dashboard,knowledge})}
 function nav(tab){state.tab=tab;$$('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));render();window.scrollTo({top:0,behavior:'instant'})}
 $$('[data-tab]').forEach(x=>x.addEventListener('click',()=>nav(x.dataset.tab)));
-$('#mobile-more').onclick=()=>{modal('More tools',`<div class="row-list">${[['pm','Preventive Care'],['documents','Documents'],['notes','Field Notes'],['knowledge','Property Knowledge']].map(([t,n])=>`<button class="btn full" data-go="${t}">${n}</button>`).join('')}<button class="btn full" id="mobile-locate">◎ Detect property</button><button class="btn full" id="mobile-location-settings">Property GPS settings</button><button class="btn full" id="change-property">Change property</button><button class="btn full" id="mobile-logout">Sign out</button></div>`);$$('[data-go]').forEach(b=>b.onclick=()=>{closeModal();nav(b.dataset.go)});$('#mobile-locate').onclick=()=>{closeModal();detectProperty()};$('#mobile-location-settings').onclick=()=>{closeModal();propertyLocation()};$('#mobile-logout').onclick=async()=>{closeModal();await api('/logout',{method:'POST'});showLogin()};$('#change-property').onclick=()=>{closeModal();modal('Select property',`<div class="row-list">${state.properties.map(p=>`<button class="btn" data-pid="${p.id}">${esc(p.name)}</button>`).join('')}<button class="btn primary" id="mobile-add-property">+ Add property</button></div>`);$$('[data-pid]').forEach(b=>b.onclick=async()=>{state.property=Number(b.dataset.pid);closeModal();renderProperties();await loadData();render()});$('#mobile-add-property').onclick=()=>{closeModal();newProperty()}};};
+$('#mobile-more').onclick=()=>{modal('More tools',`<div class="row-list">${[['pm','Preventive Care'],['documents','Documents'],['notes','Field Notes'],['knowledge','Property Knowledge']].map(([t,n])=>`<button class="btn full" data-go="${t}">${n}</button>`).join('')}<button class="btn full" id="mobile-locate">◎ Detect property</button><button class="btn full" id="mobile-location-settings">Property GPS settings</button><button class="btn full" id="change-property">Change property</button><button class="btn full" id="pair-mobile">Connect phone</button><button class="btn full" id="mobile-logout">Sign out</button></div>`);$$('[data-go]').forEach(b=>b.onclick=()=>{closeModal();nav(b.dataset.go)});$('#mobile-locate').onclick=()=>{closeModal();detectProperty()};$('#mobile-location-settings').onclick=()=>{closeModal();propertyLocation()};$('#pair-mobile').onclick=connectPhone;$('#mobile-logout').onclick=async()=>{closeModal();await api('/logout',{method:'POST'});showLogin()};$('#change-property').onclick=()=>{closeModal();modal('Select property',`<div class="row-list">${state.properties.map(p=>`<button class="btn" data-pid="${p.id}">${esc(p.name)}</button>`).join('')}<button class="btn primary" id="mobile-add-property">+ Add property</button></div>`);$$('[data-pid]').forEach(b=>b.onclick=async()=>{state.property=Number(b.dataset.pid);closeModal();renderProperties();await loadData();render()});$('#mobile-add-property').onclick=()=>{closeModal();newProperty()}};};
 function render(){const title=tabNames[state.tab];$('#title').textContent=title;$('#crumb').textContent=title.toUpperCase();$('#content').innerHTML=state.property?views[state.tab]():`<section class="panel"><h3>Create your first property</h3><p>No property exists yet.</p><button class="btn primary" id="create-first">Add property</button></section>`;wire();}
 const tag=s=>`<span class="tag ${esc(String(s).replaceAll(' ','-'))}">${esc(s)}</span>`;
 const blank=(title,text)=>`<div class="empty"><strong>${esc(title)}</strong>${esc(text)}</div>`;
@@ -118,7 +118,7 @@ function propertyLocation(){
 }
 $('#locate-property').onclick=()=>detectProperty();
 $('#property-location').onclick=propertyLocation;
-function editOrder(o){const data=o||{};form(o?'Edit work order':'New work order',field('Title','title',data.title)+assetChoices(data.asset_id)+choose('Priority','priority',['Low','Normal','High','Urgent'].map(x=>[x,x]),data.priority||'Normal')+choose('Status','status',['Open','In Progress','Completed'].map(x=>[x,x]),data.status||'Open')+field('Assigned to','assignee',data.assignee)+field('Due date','due_date',data.due_date,'date')+field('Description','description',data.description,'textarea',true)+field('Resolution / completion notes','resolution',data.resolution,'textarea',true),async v=>api(o?'/orders/'+o.id:'/orders',json(o?'PUT':'POST',{...v,property_id:state.property,asset_id:v.asset_id?Number(v.asset_id):null}))) }
+function editOrder(o){const data=o||{};form(o?'Edit work order':'New work order',field('Title','title',data.title)+assetChoices(data.asset_id)+choose('Priority','priority',['Low','Normal','High','Urgent'].map(x=>[x,x]),data.priority||'Normal')+choose('Status','status',['Open','In Progress','Completed'].map(x=>[x,x]),data.status||'Open')+field('Assigned to','assignee',data.assignee)+field('Due date','due_date',data.due_date,'date')+field('Description','description',data.description,'textarea',true)+field('Resolution / completion notes','resolution',data.resolution,'textarea',true),async v=>api(o?'/orders/'+o.id:'/orders',json(o?'PUT':'POST',{...v,previous_status:o?.status,property_id:state.property,asset_id:v.asset_id?Number(v.asset_id):null}))) }
 function editAsset(a){const d=a||{};form(a?'Edit equipment':'Add equipment',field('Equipment name','name',d.name)+field('Category','category',d.category)+field('Location','location',d.location)+choose('Status','status',['Operational','Needs Service','Out of Service'].map(x=>[x,x]),d.status||'Operational')+field('Manufacturer / brand','manufacturer',d.manufacturer)+field('Model','model',d.model)+field('Serial number','serial',d.serial)+field('Warranty expiration','warranty_expires',d.warranty_expires,'date')+field('Notes','notes',d.notes,'textarea',true),async v=>api(a?'/assets/'+a.id:'/assets',json(a?'PUT':'POST',{...v,property_id:state.property}))) }
 function newPM(){form('Schedule maintenance',field('Task name','title')+assetChoices()+field('Interval (days)','interval_days','30','number')+field('Next due','next_due',new Date().toISOString().slice(0,10),'date')+field('Checklist (one per line)','checklist','','textarea',true),async v=>api('/pm',json('POST',{...v,property_id:state.property,asset_id:v.asset_id?Number(v.asset_id):null,interval_days:Number(v.interval_days)})))}
 function uploadDoc(){modal('Upload property document',`<form id="upload-form"><p class="hint">Files are indexed to this property only. Supported: PDF, DOCX, TXT, MD.</p><input class="file-input" type="file" name="file" accept=".pdf,.docx,.txt,.md" required><div class="form-actions"><button type="submit" class="btn primary">Upload and index</button></div></form>`);$('#upload-form').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.currentTarget);fd.append('property_id',state.property);const b=e.currentTarget.querySelector('button');b.disabled=true;try{await api('/documents',{method:'POST',body:fd});closeModal();await loadData();render();toast('Document indexed')}catch(err){toast(err.message);b.disabled=false}}}
@@ -126,4 +126,44 @@ function newNote(){modal('New field note',`<form id="note-form"><div class="form
 function wire(){const on=(s,cb)=>{let e=$(s);if(e)e.onclick=cb};on('#add-knowledge',()=>editKnowledge());$('[data-teach-asset]').forEach(b=>b.onclick=()=>editKnowledge(null,state.assets.find(a=>a.id===Number(b.dataset.teachAsset))));$('[data-edit-knowledge]').forEach(b=>b.onclick=()=>editKnowledge(state.knowledge.find(k=>k.id===Number(b.dataset.editKnowledge))));$('[data-delete-knowledge]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this knowledge entry?'))return;try{await api('/knowledge/'+b.dataset.deleteKnowledge+'?property_id='+state.property,{method:'DELETE'});await loadData();render();toast('Knowledge removed')}catch(e){toast(e.message)}});on('#create-first',newProperty);on('#create-order',()=>editOrder());on('#create-asset',()=>editAsset());on('#create-pm',newPM);on('#quick-brain',()=>nav('brain'));on('#quick-asset',()=>editAsset());on('#quick-pm',newPM);on('#quick-doc',uploadDoc);on('#upload-doc',uploadDoc);on('#create-note',newNote);$$('[data-view]').forEach(b=>b.onclick=()=>nav(b.dataset.view));$$('[data-order]').forEach(b=>b.onclick=()=>editOrder(state.orders.find(x=>x.id==b.dataset.order)));$$('[data-asset]').forEach(b=>b.onclick=()=>editAsset(state.assets.find(x=>x.id==b.dataset.asset)));$$('[data-complete]').forEach(b=>b.onclick=async()=>{if(!confirm('Mark this preventive maintenance task completed?'))return;try{await api('/pm/'+b.dataset.complete+'/complete',{method:'POST'});await loadData();render();toast('PM completed and rescheduled')}catch(e){toast(e.message)}});$$('[data-download]').forEach(b=>b.onclick=()=>{location.href='/api/documents/'+b.dataset.download+'/download'});$$('[data-delete-doc]').forEach(b=>b.onclick=async()=>{if(!confirm('Permanently delete this document?'))return;try{await api('/documents/'+b.dataset.deleteDoc,{method:'DELETE'});await loadData();render()}catch(e){toast(e.message)}});let chat=$('#chat-form');if(chat)chat.onsubmit=async e=>{e.preventDefault();let q=$('#question'),text=q.value.trim();if(!text)return;appendMessage(text,'user');q.value='';let b=chat.querySelector('button');b.disabled=true;try{const pid=state.property,assetId=Number($('#brain-asset')?.value)||null;let a=await api('/ask',json('POST',{property_id:pid,question:text,asset_id:assetId}));if(state.property!==pid||!chat.isConnected)return;let html=esc(a.answer);if(a.sources.length)html+=`<div class="sources">${a.sources.map((s,i)=>`<div class="source"><strong>[${i+1}] ${esc(s.label)} · ${esc(s.type)}</strong><em>${esc(s.excerpt.slice(0,300))}</em></div>`).join('')}</div>`;appendMessage(html,'bot',true)}catch(err){if(chat.isConnected)appendMessage(err.message,'bot')}finally{b.disabled=false}}}
 function appendMessage(message,kind,html=false){let n=document.createElement('div');n.className='message '+kind;if(html)n.innerHTML=message;else n.textContent=message;$('#chat').append(n);n.scrollIntoView({block:'nearest',behavior:'smooth'})}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-start();
+let syncVersion=null, checking=false;
+function connectPhone(){
+  const address=location.origin;
+  const hint=location.protocol==='https:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+    ? 'Open Building Brain on your phone. Enter this server address and your workspace password, then choose the same property.'
+    : 'First configure a trusted HTTPS address reachable from your phone. This local address cannot be used by the native client.';
+  modal('Connect phone','<p>'+hint+'</p><p><code>'+esc(address)+'</code></p>'+
+    '<p>Both devices check for changes every five seconds while active. No password is included in the address.</p>');
+}
+$('#connect-phone').onclick=connectPhone;
+function canRender(){
+  return $('#modal').classList.contains('hidden') && state.tab!=='brain' &&
+    !$('#content').querySelector('input:focus,textarea:focus,select:focus');
+}
+async function syncWorkspace(){
+  if(checking||document.hidden||$('#app').classList.contains('hidden'))return;
+  checking=true;
+  const status=$('#connection');
+  try{
+    const {revision}=await api('/sync',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if(!Number.isInteger(revision))throw Error('Invalid workspace revision');
+    if(revision!==syncVersion){
+      if(!canRender()){status.textContent='Update pending';return;}
+      const tab=state.tab, property=state.property;
+      const list=await api('/properties');
+      if(tab!==state.tab||property!==state.property||!canRender())return;
+      state.properties=list;
+      if(!state.properties.some(p=>p.id===state.property))state.property=list[0]?.id||null;
+      renderProperties();
+      await loadData();
+      if(!canRender()||state.tab!==tab||$('#app').classList.contains('hidden'))return;
+      render();
+      syncVersion=revision;
+    }
+    status.textContent='Connected';
+  }catch{status.textContent='Reconnecting…';}
+  finally{checking=false;}
+}
+setInterval(syncWorkspace,5000);
+document.addEventListener('visibilitychange',syncWorkspace);
+start().then(syncWorkspace);
