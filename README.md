@@ -1,97 +1,124 @@
 # Building Brain
 
-Manage maintenance in a browser and take the same work orders into the field on Android or iOS. Both clients use one self-hosted FastAPI service and one SQLite database.
+Building Brain is a self-hosted maintenance workspace for the web, Android, and iOS. Create a work order in your browser, open it on your phone at the equipment, and mark it complete. The browser picks up the change automatically.
 
-| Web workspace | Native mobile preview |
-| --- | --- |
-| Create properties, register equipment and assign work orders | Switch properties, find equipment and start or complete orders |
-| Schedule preventive maintenance and review field activity | Check upcoming tasks, mark work done and add field notes |
-| Upload photos and manuals, manage approved knowledge and ask questions | Search the current property's orders, assets, schedules and notes |
+[Set up the server](#deploy-the-web-workspace) · [Connect a phone](#connect-a-phone) · [Android builds](https://github.com/cuzzaintit321/building-brain/actions/workflows/web-mobile.yml) · [Mobile development](mobile/README.md)
 
-[Deploy the web workspace](#deploy-the-web-workspace) · [Connect a phone](mobile/README.md) · [Android preview builds](https://github.com/cuzzaintit321/building-brain/actions/workflows/web-mobile.yml)
+**Current release** — The web app and native mobile preview share one administrator account. Both require a network connection. Individual technician accounts, messaging, and offline editing are planned.
 
-**Current scope** — One administrator, one workspace and an online connection. Choose **Connect phone** in the web workspace to find the server address. Both clients check for changes every five seconds while active. Live messaging, individual technician logins and offline editing are planned. The mobile client is a development preview. There is no app store release.
+## What you can do
+
+| Task | Web workspace | Native mobile preview |
+| --- | --- | --- |
+| Properties | Create properties, set locations, and detect a nearby property | Choose a property and switch sites |
+| Work orders | Assign work, set priority and due dates, and record resolutions | Create, search, start, and complete orders |
+| Equipment | Register assets, models, serial numbers, and warranty dates | Search for equipment and check its location and model |
+| Preventive maintenance | Schedule recurring tasks and write checklists | Read checklists and mark tasks complete to advance the due date |
+| Field notes | Review notes and attach photos | Add and search text notes |
+| Building knowledge | Index manuals, approve lessons, and ask questions with source references | Look up equipment and notes in the field |
+
+## How the two apps stay connected
+
+The browser and phone sign in to the same HTTPS server. Each has its own session. FastAPI reads and writes one SQLite database, so there is no separate phone database to merge.
+
+While active, both apps check the server for changes every **five seconds**. When a record changes, the server updates a revision number in the same database transaction. The clients use that number to decide when to reload records. To refresh immediately, click **Refresh** on the web or pull down on the phone.
+
+The browser defers automatic updates while an edit dialog or AI conversation is open. A phone status update preserves the assignee and other details entered on the web. If the status has already changed, refresh and review the latest order before trying again.
 
 ## Deploy the web workspace
 
-Install Docker with the Compose plugin and Git. For a fresh checkout run
+Use a Linux host with Git, Python 3, Docker, and the Docker Compose plugin. Set up an HTTPS reverse proxy with a certificate trusted by both devices. Keep the service on a private network or VPN. The preview has no individual roles, MFA, or login rate limiting.
+
+For a fresh installation, run these commands on the server.
 
 ```bash
 git clone https://github.com/cuzzaintit321/building-brain.git
 cd building-brain
 sh scripts/setup.sh
-```
-
-The setup script generates a private `.env` with a random `ADMIN_PASSWORD`, a separate signing secret and secure HTTPS cookies. Existing files are left intact. Read the password locally and keep it private. For a new installation, prepare the data directory and start the web service.
-
-```bash
 sudo install -d -m 750 -o 10001 -g 10001 data
 docker compose up -d --build
 docker compose ps
 ```
 
-The service listens on port 8124. Test through your HTTPS reverse proxy. The Compose file publishes port 8124 on the host. Restrict access to trusted clients. For phones, configure a trusted HTTPS reverse proxy, keep `COOKIE_SECURE=true` and recreate the container with `docker compose up -d`. Use the same HTTPS origin in the browser and the native app. Keep the server private. The single-admin preview lacks individual access controls and login rate limiting.
+The setup script generates a private `.env` file and leaves an existing one intact. Use the value of `ADMIN_PASSWORD` to sign in. Keep `SECRET_KEY` on the server and leave `COOKIE_SECURE=true` for HTTPS.
 
-For an existing installation, back up `.env` and `data/` before updating. Preserve those files, pull the code and run `docker compose up -d --build`. The mobile status controls require this updated backend.
+Compose publishes host port **8124**. Restrict direct access to that port. If Caddy runs on the same host, a minimal example for a hostname you control is
 
-## Included and working
-
-- Responsive Android/desktop interface, installable PWA shell
-- Password-protected single-admin workspace (signed session cookie)
-- Separate properties and equipment inventory with location/serial/warranty data
-- Work order creation, editing, prioritization, assignment, completion
-- Scheduled preventive maintenance; completing tasks advances next due date
-- PDF, DOCX, TXT, Markdown searchable document upload, download and deletion
-- Asset/field note search with attributed excerpts even **without** an AI key
-- Optional OpenAI Responses API synthesis constrained to source excerpts and citations
-- Field technician notes with photos (camera/file upload)
-- SQLite persistence stored in mounted `data/` directory
-- Sample demo property and sample data (replace with verified property records)
-
-**Optional AI:** Add `OPENAI_API_KEY` to `.env`. The key is sent from your server to OpenAI only for `/api/ask` requests with matched source excerpts; uploaded files remain in local storage unless relevant snippets are included in an AI request. By default the app returns matched excerpts locally instead. Upload only documents you are authorized to use. The assistant does not know your property unless you enter its data.
-
-**Important security & operational boundaries:** This is a development MVP, not a safety-certified CMMS. Use verified plans and qualified personnel for electrical isolation, confined spaces, gas systems, and emergency shutoffs. Single-admin sign-in has no brute-force protection, password reset, audit trail, or role permissions. PWA shell caches layout files, not authenticated API data; offline record editing is not supported. The app does not scan QR codes or interpret CAD natively yet. It is not fully multi-tenant SaaS.
-
-## Manage / backup
-
-```bash
-docker compose logs -f building-brain
-docker compose down
-# Back up data/ while app is stopped or use SQLite's online backup API.
-tar czf building-brain-data-backup.tar.gz data/
+```caddyfile
+brain.example.com {
+    reverse_proxy 127.0.0.1:8124
+}
 ```
 
-### Planned next upgrades
-- Verified QR asset labels + scanner
-- PDF viewer with source page citation and plan annotations
-- Multi-user access and roles, SSO / MFA, audit logs
-- PM templates, analytics, asset-history timeline, alerts
-- Object storage and multi-tenant PostgreSQL SaaS deployment
+Replace the example hostname and configure DNS for your network. If your proxy runs inside a container, use an upstream it can reach. Open the HTTPS address in a browser and sign in. The first launch includes a sample property you can use for testing.
 
+## Connect a phone
 
-## Property GPS recognition
+1. In the web workspace, choose **Connect phone**. In a mobile browser, look under **More**.
+2. Open the displayed HTTPS address in the phone's browser. Confirm that it reaches your workspace without a certificate warning. A phone's `localhost` points to the phone itself.
+3. Install the native preview using the platform instructions below.
+4. Enter the same HTTPS address and workspace password in the app. Include a nonstandard port if needed. Leave off paths such as `/api`.
+5. Select the same property on both devices and look for **Connected**.
 
-Use **Property GPS settings** in the sidebar (or mobile More menu) to save the property's center latitude, longitude and geofence radius (25–2000 meters). You can use your device's current location to populate the center, or enter coordinates manually. Existing property records are migrated automatically without adding fake coordinates.
+| Platform | How to get the app |
+| --- | --- |
+| Android | Sign in to GitHub, open [Web and mobile builds](https://github.com/cuzzaintit321/building-brain/actions/workflows/web-mobile.yml), and choose a run with a successful **mobile** job. Download **Building-Brain-Android-preview** under Artifacts, extract the ZIP, and install the ARM64 APK. Artifacts expire after 14 days. |
+| iOS | Follow the [React Native and Expo instructions](mobile/README.md#build-from-source) on macOS with Xcode. The automated build exports an iOS JavaScript bundle. A signed iPhone app requires a separate build. |
 
-Select **Detect property** to find the matching property. A single high-confidence match switches to its overview; overlapping or uncertain matches require confirmation. Inaccurate or out-of-range locations never switch properties. Enable automatic detection on sign-in/opening the app in GPS settings if desired; the preference stays on the current browser. Browser geolocation requires HTTPS, user permission and a compatible device. Indoor GPS and circular boundaries are approximate, so manually confirm questionable results. No continuous tracking, location history, external geocoding, or live technician location upload is implemented. Only explicitly saved property centers are sent to the backend. The separate legacy `app/` implementation is unchanged; Docker uses `backend/main.py` and `static/`.
+Neither preview is listed in an app store. You can also use the responsive web workspace directly in a phone browser.
 
-Run the location matching unit tests with `node --test tests/test_geolocation.cjs`.
+### Check both directions
 
-## Train a property: brand and model knowledge
+1. **Phone to web** — In **Work orders**, create an order called *Inspect rooftop unit*. Watch for it in the browser without reloading the page.
+2. **Web to phone** — Edit the order in the browser, enter an assignee, and save. Check that the name appears on the phone.
+3. **Complete the loop** — Tap **Start order**, then **Complete order**. Confirm the browser shows **Completed** and still displays the assignee.
 
-Open **Property Knowledge** (mobile: More) to see the brand registry automatically assembled from equipment manufacturers and model numbers. Add lessons using **Teach Brain**, either in the library or directly from an equipment record. Record the brand, exact model, equipment category, type, content and source (manual title/page, verified repair record, manufacturer document, etc.). New lessons are drafts until marked approved with a source. Edit or remove lessons at any time. No manufacturer or repair facts are pre-populated.
+If the devices disagree, first compare the server address and selected property. Keep both clients in the foreground, close any open web editor, and refresh. If the phone says **Reconnecting…**, check network access and the HTTPS certificate. If sign-in succeeds but updates fail, make sure the server is running the current backend.
 
-Ask Brain can now retrieve approved property knowledge and completed work-order resolutions in addition to existing documents, assets and field notes. Choose an asset in the AI screen to prioritize its exact model and associated repairs. Model-specific knowledge without an asset is matched only when an exact model identifier appears in the question. Brand-level knowledge is not a substitute for model-specific instructions; check manufacturer documentation. Records are scoped to the selected property; this is retrieval-augmented memory, not model-weight training. Raw manuals are still searchable property-wide, and AI must verify applicability to the selected model. No automatic internet scraping or independent source verification is performed.
+## Property knowledge and location
 
-The knowledge table is created automatically on existing databases. Test the Docker backend with `pytest -q tests/test_property_knowledge.py` (install requirements-dev.txt first).
+**Ask Brain** searches the selected property's documents, equipment, notes, completed repairs, and approved lessons. Upload PDF, DOCX, TXT, or Markdown files through the web app. Use **Property Knowledge → Teach Brain** to record a lesson with a brand, model, and source. Choose the matching asset when asking a model-specific question.
+
+Without an API key, the app returns relevant excerpts locally. Setting `OPENAI_API_KEY` in `.env` enables optional AI answers. The server sends the question, selected equipment details, and matching excerpts to OpenAI. Only use records you are authorized to share. Verify instructions against the correct manual and site procedures before acting.
+
+**Detect property** uses browser location permission and saved property centers. Under **Property GPS settings**, enter coordinates and a radius from 25 to 2,000 meters. Confirm the site manually when boundaries overlap or indoor accuracy is poor. The browser performs matching locally without continuously tracking technicians.
+
+## Back up and update
+
+The Docker service runs [backend/main.py](backend/main.py) and serves [static/](static/). The database and uploads live in `data/`. Keep that directory and `.env` together when moving an installation.
+
+From the checkout, stop the service for a consistent backup. Store the resulting archive securely off the host because it includes credentials and property records.
+
+```bash
+docker compose stop building-brain
+backup="../building-brain-$(date +%Y%m%d-%H%M%S).tar.gz"
+sudo sh -c 'umask 077 && tar -czf "$1" .env data/' sh "$backup"
+sudo tar -tzf "$backup" > /dev/null
+docker compose start building-brain
+```
+
+After verifying the backup, update an existing Git checkout with
+
+```bash
+git pull --ff-only
+docker compose up -d --build
+docker compose ps
+```
+
+## Testing
+
+[Automated checks](.github/workflows/web-mobile.yml) cover independent sessions and record changes, stale status updates, property knowledge, location matching, and a Chrome workflow with a second client using the mobile API. Mobile builds also check TypeScript, export the iOS bundle, and build the Android APK. The browser test simulates the phone side. Use the [two-device check](#check-both-directions) on real hardware before field use.
 
 ## Building Brain 3.0 Connect roadmap
+
+<details>
+<summary>Explore planned team accounts, dispatch, messaging, and hosting</summary>
 
 The following concept and plans describe future work.
 
 ![Building Brain 3.0 Connect — product roadmap concept](https://github.com/cuzzaintit321/building-brain/raw/8bfaae92ecb3466fc45a43693a4d4fb6045ea218/assets/cover.png)
 
-## The connected platform
+### The connected platform
 
 | Application | Intended users | Purpose |
 | --- | --- | --- |
@@ -114,7 +141,7 @@ flowchart TD
 
 This is the planned 3.0 architecture. The existing self-hosted application uses FastAPI, SQLite and a responsive web interface; the cloud services shown above are not yet a production deployment.
 
-## Building Brain Connect — workforce coordination
+### Building Brain Connect — workforce coordination
 
 The company creates a workspace and invites employees. Managers assign jobs to authorized technicians, who receive assignments on mobile, update their status, record labor and materials, attach evidence and submit completion reports. Management sees shared job history and reviews or reopens work when necessary.
 
@@ -151,7 +178,7 @@ Tenant isolation and role enforcement across every API, event, document and atta
 6. The supervisor sees the completion, reviews evidence and approves or reopens the job.
 7. The verified repair becomes part of the building's long-term knowledge.
 
-## Building Brain Messaging
+### Building Brain Messaging
 
 Planned secure communications between employees and supervisors, available in both desktop and mobile clients:
 
@@ -165,7 +192,7 @@ Planned secure communications between employees and supervisors, available in bo
 
 Messaging requires authenticated real-time delivery, organization and conversation membership checks, attachment authorization and security tests. Urgent messages are not a substitute for established emergency response channels. [Track messaging development (#10)](https://github.com/cuzzaintit321/building-brain/issues/10).
 
-## Product modules and feature roadmap
+### Product modules and feature roadmap
 
 | Module | Target functionality | Status |
 | --- | --- | --- |
@@ -184,19 +211,19 @@ Messaging requires authenticated real-time delivery, organization and conversati
 | Desktop and reporting | Installable Windows/Linux/macOS client, KPIs, downtime, workload and scheduled reports | Responsive web interface available; native desktop and advanced reporting planned |
 | Automation and integrations | Rules, reminders, escalation, API, webhooks, accounting, IoT, SMS/email and push | Planned |
 
-## Building intelligence that stays with the property
+### Building intelligence that stays with the property
 
 Building Brain is designed to preserve institutional maintenance knowledge even when staff change. Each property builds an approved library of equipment brands and exact models, manufacturer manuals, plans, verified repairs, field notes and completed work-order resolutions.
 
 A technician can select an asset and ask Brain for relevant source-grounded information. Answers should cite applicable records rather than invent repair instructions. This is retrieval-augmented knowledge, not training a separate AI model for every building. Safety-critical work requires verified procedures and qualified personnel.
 
-## Technology and commercial architecture
+### Technology and commercial architecture
 
 | Layer | Current / planned technology |
 | --- | --- |
 | API | Python / FastAPI (canonical backend: `backend/main.py`) |
 | Web interface | Existing responsive HTML/CSS/JavaScript and PWA |
-| Mobile | React Native / Expo, Android and iOS (prototype) |
+| Mobile | React Native / Expo, Android and iOS (online preview) |
 | Native desktop | Tauri, Windows/Linux/macOS (planned) |
 | Database | SQLite currently; PostgreSQL for tenant-isolated SaaS (planned) |
 | Realtime | Authenticated WebSockets and event delivery (planned) |
@@ -206,7 +233,7 @@ A technician can select an asset and ask Brain for relevant source-grounded info
 | Deployment | Docker Compose currently; managed cloud deployment planned |
 | Billing | Stripe subscriptions, trials and self-service onboarding (planned) |
 
-## Proposed subscription model
+### Proposed subscription model
 
 Illustrative launch pricing only; not available for purchase and subject to customer validation.
 
@@ -217,7 +244,7 @@ Illustrative launch pricing only; not available for purchase and subject to cust
 | Professional | $199 | 20 |
 | Enterprise | $499+ | Custom |
 
-## Development tracker
+### Development tracker
 
 | Workstream | GitHub |
 | --- | --- |
@@ -238,7 +265,8 @@ Before a public SaaS release: implement and test tenant isolation, role permissi
 
 The draft Connect API provides technician authentication, property-scoped assignments, status updates and an admin activity endpoint. It has not been merged or verified as production-ready. The native preview uses the current single-admin API. No commercial availability is claimed.
 
----
+
+</details>
 
 ## Commercial Licensing
 
