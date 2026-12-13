@@ -62,6 +62,15 @@ def init():
         CREATE INDEX IF NOT EXISTS idx_orders_property ON orders(property_id);
         CREATE INDEX IF NOT EXISTS idx_assets_property ON assets(property_id);
         ''')
+        # Update the workspace revision in the same transaction as each write.
+        c.execute('CREATE TABLE IF NOT EXISTS workspace_sync(id INTEGER PRIMARY KEY, revision INTEGER NOT NULL)')
+        c.execute('INSERT OR IGNORE INTO workspace_sync VALUES (1, 0)')
+        for table in ('properties', 'assets', 'orders', 'pm', 'notes', 'documents', 'knowledge'):
+            for operation in ('INSERT', 'UPDATE', 'DELETE'):
+                c.execute(f'''CREATE TRIGGER IF NOT EXISTS sync_{table}_{operation}
+                    AFTER {operation} ON {table} BEGIN
+                    UPDATE workspace_sync SET revision=revision+1 WHERE id=1;
+                    END''')
         columns={r['name'] for r in c.execute('PRAGMA table_info(properties)')}
         for name, definition in [('latitude','REAL'),('longitude','REAL'),('geofence_radius','INTEGER NOT NULL DEFAULT 100')]:
             if name not in columns:
@@ -77,6 +86,12 @@ init()
 
 def auth(request:Request):
     if request.session.get('authenticated') is not True:raise HTTPException(401,'Sign in required')
+
+@app.get('/api/sync', dependencies=[Depends(auth)])
+def sync_revision():
+    return JSONResponse(row('SELECT revision FROM workspace_sync WHERE id=1'),
+                        headers={'Cache-Control': 'no-store'})
+
 
 def owner(sql,identifier):
     r=row(sql,(identifier,))
@@ -141,7 +156,7 @@ def update_asset(aid:int,x:Asset):
     with db() as c:c.execute('UPDATE assets SET property_id=?,name=?,category=?,location=?,manufacturer=?,model=?,serial=?,status=?,notes=?,warranty_expires=? WHERE id=?',tuple(getattr(x,k) for k in ('property_id','name','category','location','manufacturer','model','serial','status','notes','warranty_expires'))+(aid,))
     return {'ok':True}
 
-class Order(BaseModel):property_id:int;asset_id:Optional[int]=None;title:str=Field(min_length=1,max_length=180);description:str='';priority:str='Normal';status:str='Open';assignee:str='';due_date:str='';resolution:str=''
+class Order(BaseModel):previous_status:Optional[str]=None;property_id:int;asset_id:Optional[int]=None;title:str=Field(min_length=1,max_length=180);description:str='';priority:str='Normal';status:str='Open';assignee:str='';due_date:str='';resolution:str=''
 @app.get('/api/orders',dependencies=[Depends(auth)])
 def orders(property_id:Optional[int]=None):
     q='SELECT o.*,a.name asset_name,p.name property_name FROM orders o LEFT JOIN assets a ON a.id=o.asset_id JOIN properties p ON p.id=o.property_id'
@@ -157,7 +172,15 @@ def create_order(x:Order):
 def update_order(oid:int,x:Order):
     owner('SELECT * FROM orders WHERE id=?',oid);property_exists(x.property_id)
     if x.asset_id is not None:asset_exists(x.asset_id,x.property_id)
-    with db() as c:c.execute('UPDATE orders SET property_id=?,asset_id=?,title=?,description=?,priority=?,status=?,assignee=?,due_date=?,resolution=?,completed_at=? WHERE id=?',(x.property_id,x.asset_id,x.title,x.description,x.priority,x.status,x.assignee,x.due_date,x.resolution,today() if x.status=='Completed' else '',oid))
+    with db() as c:
+        changed = c.execute('''UPDATE orders SET property_id=?,asset_id=?,title=?,description=?,
+            priority=?,status=?,assignee=?,due_date=?,resolution=?,completed_at=?
+            WHERE id=? AND property_id=? AND (? IS NULL OR status=?)''',
+            (x.property_id,x.asset_id,x.title,x.description,x.priority,x.status,x.assignee,
+             x.due_date,x.resolution,today() if x.status=='Completed' else '',oid,
+             x.property_id,x.previous_status,x.previous_status))
+        if not changed.rowcount:
+            raise HTTPException(409, 'Order changed on another device. Reopen it before saving.')
     return {'ok':True}
 
 class PM(BaseModel):property_id:int;asset_id:Optional[int]=None;title:str=Field(min_length=1,max_length=180);interval_days:int=Field(ge=1,le=3650);last_done:str='';next_due:str='';checklist:str=''
@@ -373,3 +396,27 @@ async def ask(x:Question):
         except Exception:pass
     answer='Relevant records found (source excerpts; AI synthesis unavailable):\n\n'+'\n\n'.join(f"[{i+1}] {s['label']}: {s['excerpt']}" for i,s in enumerate(found[:5]))+'\n\nVerify these details against current building records before taking action.'
     return {'answer':answer,'sources':found,'mode':'evidence'}
+
+
+class OrderProgress(BaseModel):
+    property_id: int
+    previous: str
+    status: str
+
+
+@app.patch('/api/orders/{oid}/status', dependencies=[Depends(auth)])
+def advance_order(oid: int, change: OrderProgress):
+    """Change only status, preserving edits made in the web workspace."""
+    if (change.previous, change.status) not in {
+        ('Open', 'In Progress'), ('In Progress', 'Completed')
+    }:
+        raise HTTPException(422, 'Expected Open → In Progress → Completed')
+    with db() as conn:
+        result = conn.execute(
+            'UPDATE orders SET status=?, completed_at=? '
+            'WHERE id=? AND property_id=? AND status=?',
+            (change.status, today() if change.status == 'Completed' else '',
+             oid, change.property_id, change.previous))
+        if not result.rowcount:
+            raise HTTPException(409, 'Order changed. Refresh before updating.')
+    return {'id': oid, 'status': change.status}

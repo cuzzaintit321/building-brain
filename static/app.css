@@ -5,3 +5,5 @@
 .location-actions{display:grid;gap:4px;margin-top:5px;letter-spacing:0}.location-actions .btn{font-size:12px}.location-actions .link{padding:6px 0}.location-actions .full{width:100%}#gps-form label{display:block;margin:12px 0;color:#b5cad9;font-size:14px}#gps-form label input[type=checkbox]{width:auto;margin-right:6px}
 
 .knowledge-stats{margin-bottom:18px}.brain-asset-picker{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}.brain-asset-picker label{font-size:13px;color:#a6bccb}.brain-asset-picker select{min-width:0;flex:1;max-width:100%;background:#132539;color:#effaff;border:1px solid #29435c;border-radius:9px;padding:9px}.sidebar nav{overflow-y:auto;min-height:0}
+#sync-workspace{white-space:nowrap;min-height:42px}
+@media(max-width:720px){.topbar-right .property-label{display:none}#sync-workspace{padding:7px 10px;font-size:13px}}

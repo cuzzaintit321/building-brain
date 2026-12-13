@@ -1,0 +1,49 @@
+import importlib.util
+from pathlib import Path
+from fastapi.testclient import TestClient
+
+
+def test_shared_records_and_order_conflict(tmp_path, monkeypatch):
+    monkeypatch.setenv('DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('ADMIN_PASSWORD', 'workspace-test')
+    monkeypatch.setenv('SECRET_KEY', 'integration-only')
+    monkeypatch.setenv('COOKIE_SECURE', 'true')
+    spec = importlib.util.spec_from_file_location('shared_test', Path(__file__).resolve().parents[1]/'backend/main.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with TestClient(module.app, base_url='https://testserver') as web, \
+            TestClient(module.app, base_url='https://testserver') as mobile:
+        assert 'sync-workspace' in web.get('/').text
+        assert mobile.patch('/api/orders/1/status', json={}).status_code == 401
+        assert mobile.get('/api/sync').status_code == 401
+        for client in (web, mobile):
+            assert client.post('/api/login', json={'password': 'workspace-test'}).is_success
+        def revision(client):
+            response = client.get('/api/sync')
+            assert response.headers['cache-control']=='no-store'
+            return response.json()['revision']
+        start = revision(mobile)
+        pid = web.post('/api/properties', json={'name': 'South'}).json()['id']
+        assert revision(mobile)>start
+        assert any(p['id']==pid for p in mobile.get('/api/properties').json())
+        order = {'property_id': pid, 'title': 'Fix leak'}
+        before = revision(web)
+        oid = mobile.post('/api/orders', json=order).json()['id']
+        assert revision(web)>before
+        url = f'/api/orders/{oid}'
+        assert web.put(url, json=dict(order, assignee='Lee')).is_success
+        change = dict(property_id=pid, previous='Open', status='In Progress')
+        assert mobile.patch(url+'/status', json=dict(change, property_id=pid+1)).status_code == 409
+        assert mobile.patch(url+'/status', json=change).is_success
+        last = revision(mobile)
+        assert web.put(url, json=dict(order,previous_status='Open')).status_code == 409
+        assert mobile.patch(url+'/status', json=change).status_code == 409
+        assert revision(web)==last
+        assert mobile.patch(url+'/status', json=dict(change,previous='In Progress',status='Completed')).is_success
+        row = web.get(f'/api/orders?property_id={pid}').json()[0]
+        assert row['assignee']=='Lee' and row['completed_at'] and row['status']=='Completed'
+        assert mobile.post('/api/notes', data={'property_id':pid,'text':'Done'}).is_success
+        assert web.get(f'/api/notes?property_id={pid}').json()[0]['text']=='Done'
+        assert mobile.post('/api/logout').is_success
+        assert mobile.get('/api/properties').status_code==401
+        assert web.get('/api/properties').is_success
