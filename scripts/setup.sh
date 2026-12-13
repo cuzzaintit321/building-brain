@@ -1,19 +1,24 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-if [ -f .env ]; then
-  echo '.env already exists; leaving your credentials and AI settings untouched.'
-  exit 0
-fi
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
 umask 077
-APP_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_urlsafe(30))')"
-cp .env.example .env
-python3 - "$APP_PASSWORD" <<'PY'
-import pathlib,sys
-f=pathlib.Path('.env')
-f.write_text(f.read_text().replace('replace-with-long-random-password',sys.argv[1]))
+python3 - <<'PY'
+from pathlib import Path
+import secrets
+
+target = Path('.env')
+if target.exists():
+    print('Existing .env kept. Check ADMIN_PASSWORD, SECRET_KEY and COOKIE_SECURE before starting.')
+else:
+    settings = {
+        'ADMIN_PASSWORD': secrets.token_urlsafe(24),
+        'SECRET_KEY': secrets.token_hex(32),
+        'COOKIE_SECURE': 'true',
+    }
+    lines = Path('.env.example').read_text().splitlines()
+    with target.open('x') as output:
+        for line in lines:
+            key = line.partition('=')[0]
+            print(f'{key}={settings[key]}' if key in settings else line, file=output)
+    print('Created a private .env for HTTPS. Use ADMIN_PASSWORD to sign in on web and mobile.')
 PY
-echo 'Created .env with a unique password. KEEP THIS PASSWORD PRIVATE.'
-echo "Login username: admin"
-echo "Login password: ${APP_PASSWORD}"
-echo 'The password is also stored in .env. Do not commit that file.'

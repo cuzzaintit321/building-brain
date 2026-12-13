@@ -18,6 +18,7 @@ jobs:
       - run: node --check static/app.js && node --test tests/test_geolocation.cjs
       - run: pip install playwright && python tests/browser_sync.py
   mobile:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[web only]')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     defaults:

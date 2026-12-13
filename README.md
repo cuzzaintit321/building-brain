@@ -19,12 +19,10 @@ Install Docker with the Compose plugin and Git. For a fresh checkout run
 ```bash
 git clone https://github.com/cuzzaintit321/building-brain.git
 cd building-brain
-cp -n .env.example .env
-chmod 600 .env
-python3 -c 'import secrets; print(secrets.token_hex(32))'
+sh scripts/setup.sh
 ```
 
-Set `SECRET_KEY` in `.env` to the generated value and choose a separate, strong `ADMIN_PASSWORD`. Keep these private. For a new installation, prepare the data directory and start the web service.
+The setup script generates a private `.env` with a random `ADMIN_PASSWORD`, a separate signing secret and secure HTTPS cookies. Existing files are left intact. Read the password locally and keep it private. For a new installation, prepare the data directory and start the web service.
 
 ```bash
 sudo install -d -m 750 -o 10001 -g 10001 data
@@ -32,7 +30,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Test the browser locally at [localhost:8124](http://localhost:8124). The Compose file publishes port 8124 on the host. Restrict access to trusted clients. For phones, configure a trusted HTTPS reverse proxy, enable `COOKIE_SECURE=true` and recreate the container with `docker compose up -d`. Use the same HTTPS origin in the browser and the native app. Keep the server private. The single-admin preview lacks individual access controls and login rate limiting.
+The service listens on port 8124. Test through your HTTPS reverse proxy. The Compose file publishes port 8124 on the host. Restrict access to trusted clients. For phones, configure a trusted HTTPS reverse proxy, keep `COOKIE_SECURE=true` and recreate the container with `docker compose up -d`. Use the same HTTPS origin in the browser and the native app. Keep the server private. The single-admin preview lacks individual access controls and login rate limiting.
 
 For an existing installation, back up `.env` and `data/` before updating. Preserve those files, pull the code and run `docker compose up -d --build`. The mobile status controls require this updated backend.
 
