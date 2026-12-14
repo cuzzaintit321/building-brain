@@ -24,6 +24,19 @@ app=FastAPI(title='Building Brain 2.0',docs_url=None,redoc_url=None)
 app.add_middleware(SessionMiddleware,secret_key=SECRET,https_only=os.environ.get('COOKIE_SECURE','false').lower()=='true',same_site='lax',max_age=86400)
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 
+@app.middleware('http')
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Referrer-Policy'] = 'same-origin'
+    if request.url.path.startswith('/api/'):
+        response.headers['Cache-Control'] = 'no-store'
+    if os.environ.get('COOKIE_SECURE','false').lower() == 'true':
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000'
+    return response
+
+
 def today():return datetime.date.today().isoformat()
 @contextmanager
 def db():
@@ -172,8 +185,13 @@ def create_asset(x:Asset):
         return {'id':r.lastrowid}
 @app.put('/api/assets/{aid}',dependencies=[Depends(auth)])
 def update_asset(aid:int,x:Asset):
-    owner('SELECT * FROM assets WHERE id=?',aid);property_exists(x.property_id)
-    with db() as c:c.execute('UPDATE assets SET property_id=?,name=?,category=?,location=?,manufacturer=?,model=?,serial=?,status=?,notes=?,warranty_expires=? WHERE id=?',tuple(getattr(x,k) for k in ('property_id','name','category','location','manufacturer','model','serial','status','notes','warranty_expires'))+(aid,))
+    property_exists(x.property_id)
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        existing=c.execute('SELECT property_id FROM assets WHERE id=?',(aid,)).fetchone()
+        if existing is None:raise HTTPException(404,'Record not found')
+        if existing['property_id'] != x.property_id:raise HTTPException(409,'Assets cannot be moved between properties')
+        c.execute('UPDATE assets SET property_id=?,name=?,category=?,location=?,manufacturer=?,model=?,serial=?,status=?,notes=?,warranty_expires=? WHERE id=?',tuple(getattr(x,k) for k in ('property_id','name','category','location','manufacturer','model','serial','status','notes','warranty_expires'))+(aid,))
     return {'ok':True}
 
 class Order(BaseModel):previous_status:Optional[str]=None;property_id:int;asset_id:Optional[int]=None;title:str=Field(min_length=1,max_length=180);description:str='';priority:str='Normal';status:str='Open';assignee:str='';due_date:str='';resolution:str=''
