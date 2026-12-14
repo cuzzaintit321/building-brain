@@ -109,6 +109,15 @@ def home():return FileResponse(ROOT/'static'/'index.html')
 def manifest():return FileResponse(ROOT/'static'/'manifest.webmanifest',media_type='application/manifest+json')
 @app.get('/sw.js')
 def sw():return FileResponse(ROOT/'static'/'sw.js',media_type='application/javascript')
+@app.get('/health/ready')
+def readiness():
+    try:
+        with db() as c:
+            c.execute('SELECT revision FROM workspace_sync WHERE id=1').fetchone()
+    except sqlite3.Error:
+        return JSONResponse({'ok':False},status_code=503)
+    return {'ok':True}
+
 @app.get('/api/session')
 def session(request:Request):return {'authenticated':request.session.get('authenticated') is True}
 class Login(BaseModel):password:str=Field(max_length=1024)
