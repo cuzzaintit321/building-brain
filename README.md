@@ -42,7 +42,7 @@ docker compose ps
 
 The setup script generates a private `.env` file and leaves an existing one intact. Use the value of `ADMIN_PASSWORD` to sign in. Keep `SECRET_KEY` on the server and leave `COOKIE_SECURE=true` for HTTPS.
 
-Compose publishes host port **8124**. Restrict direct access to that port. If Caddy runs on the same host, a minimal example for a hostname you control is
+Compose binds host port **8124** to **127.0.0.1 only**, keeping the administrative workspace off public interfaces by default. Use a same-host HTTPS reverse proxy or a secure VPN/tunnel for remote access; do not publish the port publicly without an access policy. If Caddy runs on the same host, a minimal example for a hostname you control is
 
 ```caddyfile
 brain.example.com {
