@@ -47,3 +47,29 @@ def test_shared_records_and_order_conflict(tmp_path, monkeypatch):
         assert mobile.post('/api/logout').is_success
         assert mobile.get('/api/properties').status_code==401
         assert web.get('/api/properties').is_success
+
+
+def test_security_headers_and_asset_scope(tmp_path, monkeypatch):
+    monkeypatch.setenv('DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('ADMIN_PASSWORD', 'workspace-test')
+    monkeypatch.setenv('SECRET_KEY', 'integration-only')
+    monkeypatch.setenv('COOKIE_SECURE', 'true')
+    spec = importlib.util.spec_from_file_location('security_test', Path(__file__).resolve().parents[1]/'backend/main.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with TestClient(module.app, base_url='https://testserver') as client:
+        denied = client.get('/api/assets')
+        assert denied.status_code == 401
+        assert denied.headers['cache-control'] == 'no-store'
+        assert denied.headers['x-content-type-options'] == 'nosniff'
+        assert denied.headers['x-frame-options'] == 'DENY'
+        assert denied.headers['strict-transport-security'] == 'max-age=31536000'
+        assert client.post('/api/login', json={'password': 'workspace-test'}).is_success
+        a = client.post('/api/properties', json={'name': 'A'}).json()['id']
+        b = client.post('/api/properties', json={'name': 'B'}).json()['id']
+        asset = {'property_id': a, 'name': 'Pump'}
+        aid = client.post('/api/assets', json=asset).json()['id']
+        assert client.put(f'/api/assets/{aid}', json=dict(asset, property_id=b)).status_code == 409
+        assert client.put(f'/api/assets/{aid}', json=dict(asset, name='Pump 2')).is_success
+        assert any(x['id'] == aid and x['name'] == 'Pump 2' for x in client.get(f'/api/assets?property_id={a}').json())
+        assert not any(x['id'] == aid for x in client.get(f'/api/assets?property_id={b}').json())
