@@ -1,5 +1,7 @@
 # Building Brain
 
+![Building Brain cover](assets/building-brain-cover.png)
+
 Building Brain is a self-hosted maintenance workspace for the web, Android, and iOS. Create a work order in your browser, open it on your phone at the equipment, and mark it complete. The browser picks up the change automatically.
 
 [Set up the server](#deploy-the-web-workspace) · [Connect a phone](#connect-a-phone) · [Android builds](https://github.com/cuzzaintit321/building-brain/actions/workflows/web-mobile.yml) · [Mobile development](mobile/README.md)
