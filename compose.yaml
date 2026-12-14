@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     env_file: .env
     ports:
-      - "8124:8000"
+      - "127.0.0.1:8124:8000"
     volumes:
       - ./data:/app/data
     security_opt:
