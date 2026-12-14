@@ -1,3 +1,4 @@
+import time
 import os, sqlite3, secrets, hashlib, hmac, re, io, json, datetime, pathlib
 from contextlib import contextmanager
 from typing import Optional
@@ -110,9 +111,19 @@ def manifest():return FileResponse(ROOT/'static'/'manifest.webmanifest',media_ty
 def sw():return FileResponse(ROOT/'static'/'sw.js',media_type='application/javascript')
 @app.get('/api/session')
 def session(request:Request):return {'authenticated':request.session.get('authenticated') is True}
-class Login(BaseModel):password:str
+class Login(BaseModel):password:str=Field(max_length=1024)
 @app.post('/api/login')
 def login(payload:Login,request:Request):
+    # Persistent global limit also works behind a reverse proxy.
+    now = int(time.time())
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        c.execute('CREATE TABLE IF NOT EXISTS login_attempts(ts INTEGER NOT NULL)')
+        c.execute('DELETE FROM login_attempts WHERE ts<=?', (now-60,))
+        count = c.execute('SELECT COUNT(*) FROM login_attempts').fetchone()[0]
+        if count >= 20:
+            raise HTTPException(429,'Too many login attempts',headers={'Retry-After':'60'})
+        c.execute('INSERT INTO login_attempts VALUES (?)',(now,))
     if not hmac.compare_digest(payload.password.encode(),PASSWORD.encode()):raise HTTPException(401,'Invalid password')
     request.session.clear();request.session['authenticated']=True
     return {'ok':True}
