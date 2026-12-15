@@ -98,8 +98,46 @@ def init():
             c.execute('INSERT INTO pm(property_id,asset_id,title,interval_days,next_due,checklist) VALUES(?,?,?,?,?,?)',(pid,aid,'Quarterly HVAC inspection',90,(datetime.date.today()+datetime.timedelta(days=14)).isoformat(),'Inspect filters\nCheck belt condition\nRecord readings'))
 init()
 
-def auth(request:Request):
-    if request.session.get('authenticated') is not True:raise HTTPException(401,'Sign in required')
+# Accounts share this installation's workspace. Never trust a role from a cookie.
+USERS = json.loads(os.getenv("WORKSPACE_USERS", "{}"))
+if not isinstance(USERS, dict):
+    raise RuntimeError("WORKSPACE_USERS must be a JSON object")
+for name, account in USERS.items():
+    if (not re.fullmatch(r"[a-z0-9_.-]{1,64}", name) or name == "admin"
+            or not isinstance(account, dict) or account.get("role") not in ("viewer", "technician")
+            or not re.fullmatch(r"[0-9a-f]{32}:[0-9a-f]{64}", account.get("hash", ""))):
+        raise RuntimeError("Invalid WORKSPACE_USERS account")
+
+
+def session_tag(name):
+    credential = PASSWORD if name == "admin" else USERS[name]["hash"]
+    return hmac.new(SECRET.encode(), json.dumps([name, credential]).encode(), "sha256").hexdigest()
+
+
+def principal(request):
+    name = request.session.get("username")
+    if name != "admin" and name not in USERS:
+        return None
+    if not hmac.compare_digest(request.session.get("tag", ""), session_tag(name)):
+        return None
+    return {"username": name, "role": "admin" if name == "admin" else USERS[name]["role"]}
+
+
+def auth(request: Request):
+    user = principal(request)
+    if not user:
+        raise HTTPException(401, "Sign in required")
+    if user["role"] == "admin" or request.method in ("GET", "HEAD"):
+        return user
+    operation = (request.method, request.scope["route"].path)
+    if user["role"] == "technician" and operation in {
+        ("PATCH", "/api/orders/{oid}/status"),
+        ("POST", "/api/pm/{mid}/complete"),
+        ("POST", "/api/notes"),
+    }:
+        return user
+    raise HTTPException(403, "Insufficient workspace permissions")
+
 
 @app.get('/api/sync', dependencies=[Depends(auth)])
 def sync_revision():
@@ -132,8 +170,14 @@ def readiness():
     return {'ok':True}
 
 @app.get('/api/session')
-def session(request:Request):return {'authenticated':request.session.get('authenticated') is True}
-class Login(BaseModel):password:str=Field(max_length=1024)
+def session(request: Request):
+    user = principal(request)
+    return {"authenticated": bool(user), **(user or {})}
+
+class Login(BaseModel):
+    username: str = Field(default="admin", max_length=64)
+    password: str = Field(max_length=1024)
+
 @app.post('/api/login')
 def login(payload:Login,request:Request):
     # Persistent global limit also works behind a reverse proxy.
@@ -146,8 +190,18 @@ def login(payload:Login,request:Request):
         if count >= 20:
             raise HTTPException(429,'Too many login attempts',headers={'Retry-After':'60'})
         c.execute('INSERT INTO login_attempts VALUES (?)',(now,))
-    if not hmac.compare_digest(payload.password.encode(),PASSWORD.encode()):raise HTTPException(401,'Invalid password')
-    request.session.clear();request.session['authenticated']=True
+    name = payload.username.strip().lower() or "admin"
+    if name == "admin":
+        valid = hmac.compare_digest(payload.password.encode(), PASSWORD.encode())
+    else:
+        account = USERS.get(name)
+        salt, expected = (account["hash"] if account else "00"*16 + ":" + "00"*32).split(":")
+        result = hashlib.pbkdf2_hmac("sha256", payload.password.encode(), bytes.fromhex(salt), 600000)
+        valid = hmac.compare_digest(result.hex(), expected) and bool(account)
+    if not valid:
+        raise HTTPException(401, "Invalid password")
+    request.session.clear()
+    request.session.update(username=name, tag=session_tag(name))
     return {'ok':True}
 @app.post('/api/logout')
 def logout(request:Request):request.session.clear();return {'ok':True}

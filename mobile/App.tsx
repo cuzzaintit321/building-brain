@@ -41,7 +41,7 @@ export default function App(){
 }
 
 function Workspace(){
-  const [url,setUrl]=useState(''), [password,setPassword]=useState('');
+  const [url,setUrl]=useState(''), [username,setUsername]=useState(''), [password,setPassword]=useState('');
   const [server,setServer]=useState(''), [properties,setProperties]=useState<Property[]>([]);
   const [site,setSite]=useState<Property|null>(null), [tab,setTab]=useState<Tab>('orders');
   const [records,setRecords]=useState(empty), [draft,setDraft]=useState('');
@@ -99,7 +99,7 @@ function Workspace(){
     const origin=url.trim().replace(/\/+$/,'');
     if(!/^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(origin)||!password)
       throw Error('Enter your trusted HTTPS server address without a path, and your workspace password.');
-    await request(origin,'login','POST',{password});
+    await request(origin,'login','POST',{username,password});
     setPassword('');
     const list=await request<Property[]>(origin,'properties');
     setServer(origin);setProperties(list);
@@ -162,6 +162,9 @@ function Workspace(){
       <TextInput style={s.input} autoCapitalize="none" autoCorrect={false} keyboardType="url"
         placeholder="https://your-server.example" placeholderTextColor="#90a6be" value={url}
         editable={!busy} onChangeText={setUrl}/>
+      <Text style={s.label}>Username</Text>
+      <TextInput style={s.input} autoCapitalize="none" autoCorrect={false} placeholder="admin"
+        value={username} editable={!busy} onChangeText={setUsername}/>
       <Text style={s.label}>Workspace password</Text>
       <TextInput style={s.input} secureTextEntry autoCapitalize="none" value={password}
         editable={!busy} onChangeText={setPassword} onSubmitEditing={()=>run(login)}/>

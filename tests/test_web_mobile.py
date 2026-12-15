@@ -73,3 +73,30 @@ def test_security_headers_and_asset_scope(tmp_path, monkeypatch):
         assert client.put(f'/api/assets/{aid}', json=dict(asset, name='Pump 2')).is_success
         assert any(x['id'] == aid and x['name'] == 'Pump 2' for x in client.get(f'/api/assets?property_id={a}').json())
         assert not any(x['id'] == aid for x in client.get(f'/api/assets?property_id={b}').json())
+
+
+def test_workspace_roles(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    salt = bytes(range(16))
+    digest = hashlib.pbkdf2_hmac('sha256', b'test-only-password', salt, 600000)
+    users = {'sam': {'role': 'viewer', 'hash': salt.hex() + ':' + digest.hex()}}
+    monkeypatch.setenv('WORKSPACE_USERS', json.dumps(users))
+    monkeypatch.setenv('DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('ADMIN_PASSWORD', 'workspace-test')
+    monkeypatch.setenv('SECRET_KEY', 'integration-only')
+    spec = importlib.util.spec_from_file_location('roles_test', Path(__file__).resolve().parents[1]/'backend/main.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with TestClient(module.app, base_url='https://testserver') as client:
+        assert client.post('/api/login', json={'username':'sam','password':'workspace-test'}).status_code == 401
+        assert client.post('/api/login', json={'username':'sam','password':'test-only-password'}).is_success
+        assert client.get('/api/session').json()['role'] == 'viewer'
+        assert client.get('/api/orders').is_success
+        assert client.post('/api/properties', json={'name':'Denied'}).status_code == 403
+        assert client.patch('/api/orders/1/status', json={}).status_code == 403
+        module.USERS['sam']['role'] = 'technician'
+        assert client.patch('/api/orders/1/status', json={}).status_code == 422
+        assert client.delete('/api/documents/1').status_code == 403
+        del module.USERS['sam']
+        assert client.get('/api/orders').status_code == 401

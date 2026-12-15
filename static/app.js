@@ -8,7 +8,7 @@ function toast(s){$('#toast').textContent=s;$('#toast').classList.remove('hidden
 function showLogin(){syncVersion=null;$('#login').classList.remove('hidden');$('#app').classList.add('hidden')}
 function showApp(){syncVersion=null;$('#login').classList.add('hidden');$('#app').classList.remove('hidden')}
 async function start(){try{let s=await api('/session');if(s.authenticated){showApp();await refresh();autoLocate()}else showLogin()}catch(e){showLogin()}}
-$('#login-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/login',json('POST',{password:$('#password').value}));$('#password').value='';$('#login-error').textContent='';showApp();await refresh();autoLocate()}catch(err){$('#login-error').textContent=err.message}});
+$('#login-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/login',json('POST',{username:$('#username').value,password:$('#password').value}));$('#password').value='';$('#login-error').textContent='';showApp();await refresh();autoLocate()}catch(err){$('#login-error').textContent=err.message}});
 $('#logout').onclick=async()=>{await api('/logout',{method:'POST'});showLogin()};
 $('#sync-workspace').onclick=async event=>{
   const button=event.currentTarget;

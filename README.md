@@ -6,7 +6,23 @@ Building Brain is a self-hosted maintenance workspace for the web, Android, and 
 
 [Set up the server](#deploy-the-web-workspace) · [Connect a phone](#connect-a-phone) · [Android builds](https://github.com/cuzzaintit321/building-brain/actions/workflows/web-mobile.yml) · [Mobile development](mobile/README.md)
 
-**Current release** — The web app and native mobile preview share one administrator account. Both require a network connection. Individual technician accounts, messaging, and offline editing are planned.
+**Current release** — Web and mobile support one workspace with an administrator and optional named viewers and technicians. Both clients require a network connection. Existing sessions require a fresh login after this upgrade.
+
+### Named workspace access
+
+Leave the username blank for the administrator. Viewers can read **all** workspace records and downloads. Technicians can also change work order status, complete preventive maintenance and add notes. The API rejects other writes even when a control is visible. Use separate installations for different customers.
+
+Generate a password hash locally with Python 3. Use a unique strong password for each person.
+
+```sh
+python3 -c 'import getpass,hashlib,secrets; s=secrets.token_bytes(16); print(s.hex()+":"+hashlib.pbkdf2_hmac("sha256",getpass.getpass().encode(),s,600000).hex())'
+```
+
+Add the following to the private .env file, replacing HASH with the full output. Use role viewer for read-only access. Recreate the container after changes. Removing a user or changing their hash invalidates their access.
+
+```dotenv
+WORKSPACE_USERS='{"sam":{"role":"technician","hash":"HASH"}}'
+```
 
 ## What you can do
 
@@ -168,7 +184,7 @@ Planned capabilities:
 | Contractor | Explicitly assigned work and necessary records |
 | Resident / requester | Submit and track permitted maintenance requests |
 
-Tenant isolation and role enforcement across every API, event, document and attachment are release requirements, not capabilities of the current single-admin main branch.
+Tenant isolation and role enforcement across every API, event, document and attachment are release requirements, not capabilities of the current single-workspace main branch.
 
 ### Example connected workflow
 
