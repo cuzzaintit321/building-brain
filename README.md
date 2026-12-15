@@ -291,3 +291,20 @@ The draft Connect API provides technician authentication, property-scoped assign
 Original proprietary material is reserved to Jason Paul Edwards. Commercial use, redistribution, resale and white-label licensing require prior written authorization and agreed licensing fees, except where existing licenses, applicable law or GitHub terms permit otherwise. Third-party materials retain their respective licenses.
 
 For pricing and licensing inquiries, visit [jasonpauledwards.com](https://jasonpauledwards.com/). See [LICENSE](LICENSE) for applicable terms.
+
+## Backup and recovery drill
+
+Run from the repository root on the Docker host. Choose a private backup directory outside the repository. The archive contains sensitive records and referenced uploads. Keep it encrypted at rest and transfer a protected copy offsite. Keep configuration secrets separately. Pause document changes during capture. If any required file is missing the command fails.
+
+```sh
+(
+  set -eu
+  umask 077
+  folder=$(mktemp -d "$HOME/building-brain-backup.XXXXXXXX")
+  docker compose exec -T building-brain python - backup < snapshot.py > "$folder/snapshot.zip"
+  python3 snapshot.py restore "$folder/snapshot.zip" "$folder/recovered"
+  printf 'Verified snapshot in %s\n' "$folder"
+)
+```
+
+Restore only trusted archives. The restore command requires a new directory and checks file hashes, SQLite integrity and foreign keys. It leaves the live deployment alone. Run a separate isolated instance against the recovered directory before switching over. The recovery drill creates a plaintext copy, so protect that directory as carefully as the original data.
