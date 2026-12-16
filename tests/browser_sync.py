@@ -15,14 +15,14 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as playwright:
     server=subprocess.Popen([sys.executable,'-m','uvicorn','backend.main:app','--port','8391'],
         env=dict(os.environ,ADMIN_PASSWORD=password,SECRET_KEY=secrets.token_hex(32),DATA_DIR=data))
     try:
-        with httpx.Client(base_url=origin) as phone:
+        with httpx.Client(base_url=origin, trust_env=False) as phone:
             for _ in range(80):
                 try:
                     phone.get('/').raise_for_status()
                     break
                 except httpx.ConnectError:
                     time.sleep(.1)
-            browser=playwright.chromium.launch(channel='chrome',headless=True)
+            browser=playwright.chromium.launch(**({'executable_path':os.environ['CHROMIUM_PATH']} if os.getenv('CHROMIUM_PATH') else {'channel':'chrome'}),headless=True)
             page=browser.new_page()
             errors=[]
             page.on('pageerror',lambda error: errors.append(str(error)))
@@ -49,6 +49,27 @@ with tempfile.TemporaryDirectory() as data, sync_playwright() as playwright:
             page.click('#mobile-more')
             page.click('#pair-mobile')
             assert origin in page.inner_text('#modal-body')
+            import pyotp
+            page.goto(origin+'/static/team.html')
+            page.fill('#invite [name=username]','alex')
+            page.click('#invite button')
+            page.wait_for_selector('#message:not(:empty)')
+            token=page.inner_text('#message').split()[-1]
+            guest=browser.new_page(viewport={'width':390, 'height':844})
+            guest.goto(origin+'/static/team.html#join')
+            guest.fill('[name=token]',token)
+            guest.fill('[name=password]',password)
+            seed=guest.inner_text('#seed')
+            guest.fill('[name=code]',pyotp.TOTP(seed).now())
+            guest.click('#activate button')
+            guest.get_by_text('Account ready.',exact=False).wait_for(timeout=5000)
+            guest.goto(origin)
+            guest.fill('#username','alex')
+            guest.fill('#password',password)
+            guest.fill('#code',pyotp.TOTP(seed).now())
+            guest.click('#login-form button')
+            guest.wait_for_selector('#app:not(.hidden)',timeout=5000)
+            assert not guest.is_visible('#team-link')
             assert not errors, errors
             browser.close()
     finally:

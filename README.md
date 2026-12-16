@@ -12,7 +12,9 @@ Building Brain is a self-hosted maintenance workspace for the web, Android, and 
 
 Leave the username blank for the administrator. Viewers can read **all** workspace records and downloads. Technicians can also change work order status, complete preventive maintenance and add notes. The API rejects other writes even when a control is visible. Use separate installations for different customers.
 
-Generate a password hash locally with Python 3. Use a unique strong password for each person.
+For a new installation, use **Team access** in the web sidebar. [Read the rollout and recovery instructions](RELEASE.md) before upgrading. A new invitation requires a password and an authenticator. Team access only manages accounts created through that page.
+
+For legacy accounts managed through WORKSPACE_USERS, generate a password hash locally with Python 3. Use a unique strong password for each person.
 
 ```sh
 python3 -c 'import getpass,hashlib,secrets; s=secrets.token_bytes(16); print(s.hex()+":"+hashlib.pbkdf2_hmac("sha256",getpass.getpass().encode(),s,600000).hex())'
@@ -45,7 +47,7 @@ The browser defers automatic updates while an edit dialog or AI conversation is 
 
 ## Deploy the web workspace
 
-Use a Linux host with Git, Python 3, Docker, and the Docker Compose plugin. Set up an HTTPS reverse proxy with a certificate trusted by both devices. Keep the service on a private network or VPN. The preview has no individual roles, MFA, or login rate limiting.
+Use a Linux host with Git, Python 3, Docker, and the Docker Compose plugin. Set up an HTTPS reverse proxy with a certificate trusted by both devices. Keep the service on a private network or VPN. New installations use administrator MFA. Login attempts are limited across the installation. Keep separate companies on separate installations.
 
 For a fresh installation, run these commands on the server.
 
@@ -58,7 +60,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-The setup script generates a private `.env` file and leaves an existing one intact. Use the value of `ADMIN_PASSWORD` to sign in. Keep `SECRET_KEY` on the server and leave `COOKIE_SECURE=true` for HTTPS.
+The setup script generates a private `.env` file and leaves an existing one intact. Enroll `ADMIN_TOTP_SECRET` as a time-based authenticator key. Sign in with `ADMIN_PASSWORD` and a fresh six-digit code. Keep `SECRET_KEY` on the server and leave `COOKIE_SECURE=true` for HTTPS.
 
 Compose binds host port **8124** to **127.0.0.1 only**, keeping the administrative workspace off public interfaces by default. Use a same-host HTTPS reverse proxy or a secure VPN/tunnel for remote access; do not publish the port publicly without an access policy. If Caddy runs on the same host, a minimal example for a hostname you control is
 
@@ -75,7 +77,7 @@ Replace the example hostname and configure DNS for your network. If your proxy r
 1. In the web workspace, choose **Connect phone**. In a mobile browser, look under **More**.
 2. Open the displayed HTTPS address in the phone's browser. Confirm that it reaches your workspace without a certificate warning. A phone's `localhost` points to the phone itself.
 3. Install the native preview using the platform instructions below.
-4. Enter the same HTTPS address and workspace password in the app. Include a nonstandard port if needed. Leave off paths such as `/api`.
+4. Enter the same HTTPS address, username, password and fresh authenticator code in the updated app. Include a nonstandard port if needed. Leave off paths such as `/api`.
 5. Select the same property on both devices and look for **Connected**.
 
 | Platform | How to get the app |
@@ -279,9 +281,9 @@ Illustrative launch pricing only; not available for purchase and subject to cust
 
 ### Commercial release gates
 
-Before a public SaaS release: implement and test tenant isolation, role permissions, invitations, MFA and account recovery; validate real-time and offline workflows; add secure uploads, billing, monitoring, backups and restore drills; run Android/iOS and desktop device testing; complete security and accessibility reviews; and validate the product with pilot customers.
+Before a public SaaS release: implement multi-tenant isolation and independently review permissions, invitations, MFA and operator-assisted recovery; validate real-time and offline workflows; add secure uploads, billing, monitoring, backups and restore drills; run Android/iOS and desktop device testing; complete security and accessibility reviews; and validate the product with pilot customers.
 
-The draft Connect API provides technician authentication, property-scoped assignments, status updates and an admin activity endpoint. It has not been merged or verified as production-ready. The native preview uses the current single-admin API. No commercial availability is claimed.
+The draft Connect API provides technician authentication, property-scoped assignments, status updates and an admin activity endpoint. It has not been merged or verified as production-ready. The native preview uses the single-workspace API with named roles. No commercial availability is claimed.
 
 
 </details>
@@ -307,4 +309,4 @@ Run from the repository root on the Docker host. Choose a private backup directo
 )
 ```
 
-Restore only trusted archives. The restore command requires a new directory and checks file hashes, SQLite integrity and foreign keys. It leaves the live deployment alone. Run a separate isolated instance against the recovered directory before switching over. The recovery drill creates a plaintext copy, so protect that directory as carefully as the original data.
+Restore only trusted archives. Restoring a snapshot invalidates web and mobile sessions and pending invitations. Review restored accounts before reopening access. The restore command requires a new directory and checks file hashes, SQLite integrity and foreign keys. It leaves the live deployment alone. Run a separate isolated instance against the recovered directory before switching over. The recovery drill creates a plaintext copy, so protect that directory as carefully as the original data.

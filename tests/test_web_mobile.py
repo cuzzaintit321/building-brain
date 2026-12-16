@@ -100,3 +100,101 @@ def test_workspace_roles(tmp_path, monkeypatch):
         assert client.delete('/api/documents/1').status_code == 403
         del module.USERS['sam']
         assert client.get('/api/orders').status_code == 401
+
+
+def test_team_lifecycle(tmp_path, monkeypatch):
+    import pyotp
+    monkeypatch.setenv('DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('ADMIN_PASSWORD', 'temporary-admin')
+    monkeypatch.setenv('SECRET_KEY', 'temporary-signing-key')
+    monkeypatch.setenv('WORKSPACE_USERS', '{}')
+    admin_seed = pyotp.random_base32()
+    monkeypatch.setenv('ADMIN_TOTP_SECRET', admin_seed)
+    spec = importlib.util.spec_from_file_location('team_test', Path(__file__).resolve().parents[1]/'backend/main.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    headers = {'X-Workspace-Action':'team'}
+    with TestClient(module.app, headers=headers) as admin, TestClient(module.app, headers=headers) as member:
+        assert member.get('/api/team').status_code == 403
+        login = {'password':'temporary-admin'}
+        assert admin.post('/api/login', json=login).status_code == 401
+        login['code'] = pyotp.TOTP(admin_seed).now()
+        assert admin.post('/api/login', json=login).is_success
+        assert member.post('/api/login', json=login).status_code == 401
+        invite = {'username':'pat','role':'viewer'}
+        assert admin.post('/api/team/invite', json=invite, headers={'Sec-Fetch-Site':'cross-site'}).status_code == 403
+        token = admin.post('/api/team/invite', json=invite).json()['token']
+        assert admin.post('/api/team/invite', json=invite).status_code == 409
+        seed = pyotp.random_base32()
+        payload = dict(token=token, seed=seed, password='example-long-password', code=pyotp.TOTP(seed).now())
+        assert member.post('/api/enroll', json=payload).is_success
+        assert member.post('/api/enroll', json=payload).status_code == 400
+        assert all(x not in admin.get('/api/team').text for x in [token,seed,payload['password']])
+        credentials = dict(username='pat',password=payload['password'])
+        assert member.post('/api/login',json=credentials).status_code == 401
+        credentials['code'] = pyotp.TOTP(seed).now()
+        assert member.post('/api/login',json=credentials).is_success
+        assert member.get('/api/properties').is_success
+        assert member.post('/api/team/pat/reset').status_code == 403
+        assert member.post('/api/properties',json={'name':'Test'}).status_code == 403
+        payload['token'] = admin.post('/api/team/pat/reset').json()['token']
+        assert member.get('/api/properties').status_code == 401
+        with module.db() as c:
+            c.execute('UPDATE members SET expires=0')
+        assert member.post('/api/enroll',json=payload).status_code == 400
+        payload['token'] = admin.post('/api/team/pat/reset').json()['token']
+        payload['seed'] = pyotp.random_base32()
+        payload['code'] = pyotp.TOTP(payload['seed']).now()
+        assert member.post('/api/enroll',json=payload).is_success
+        credentials['code'] = pyotp.TOTP(payload['seed']).now()
+        assert member.post('/api/login',json=credentials).is_success
+        assert admin.post('/api/team/pat/remove').is_success
+        assert member.get('/api/properties').status_code == 401
+        cookie = admin.cookies['session']
+        assert admin.post('/api/logout').is_success
+        admin.cookies.set('session',cookie)
+        assert admin.get('/api/team').status_code == 403
+
+
+def test_independent_installations_and_recovery(tmp_path, monkeypatch):
+    import snapshot
+
+    def boot(folder, key):
+        monkeypatch.setenv("DATA_DIR", str(folder))
+        monkeypatch.setenv("ADMIN_PASSWORD", "example-password")
+        monkeypatch.setenv("SECRET_KEY", key)
+        monkeypatch.setenv("WORKSPACE_USERS", "{}")
+        monkeypatch.delenv("ADMIN_TOTP_SECRET", raising=False)
+        spec = importlib.util.spec_from_file_location("instance", Path(__file__).resolve().parents[1]/"backend/main.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return TestClient(module.app, headers={"X-Workspace-Action":"team"})
+
+    login = {"password":"example-password"}
+    with boot(tmp_path/"one", "key-one") as first, boot(tmp_path/"two", "key-two") as second:
+        assert first.post("/api/login", json=login).is_success
+        cookie = first.cookies["session"]
+        second.cookies.set("session", cookie)
+        assert second.get("/api/properties").status_code == 401
+        second.cookies.clear()
+        assert second.post("/api/login", json=login).is_success
+        pid = first.post("/api/properties", json={"name":"Private Building"}).json()["id"]
+        doc = first.post("/api/documents", data={"property_id":pid},
+                         files={"file":("record.txt", b"Sample maintenance record")}).json()["id"]
+        assert "Private Building" not in second.get("/api/properties").text
+        download = f"/api/documents/{doc}/download"
+        assert second.get(download).status_code == 404
+        assert first.post("/api/team/invite", json={"username":"alex", "role":"viewer"}).is_success
+        assert second.get("/api/team").json()["members"] == []
+        archive = tmp_path/"backup.zip"
+        with archive.open("xb") as f:
+            snapshot.backup(tmp_path/"one"/snapshot.DB_NAME, f)
+        snapshot.restore(archive, tmp_path/"recovered")
+        with boot(tmp_path/"recovered", "key-one") as restored:
+            restored.cookies.set("session", cookie)
+            assert restored.get("/api/properties").status_code == 401
+            restored.cookies.clear()
+            assert restored.post("/api/login", json=login).is_success
+            assert restored.get(download).content == b"Sample maintenance record"
+            assert restored.get("/api/team").json()["members"][0]["status"] == "expired"
+        assert first.get(download).is_success

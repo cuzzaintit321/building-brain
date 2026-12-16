@@ -26,7 +26,7 @@ async function request<T>(server:string, path:string, method='GET', data?:unknow
       headers: data instanceof FormData ? {} : {'Content-Type':'application/json'},
       body: data instanceof FormData ? data : JSON.stringify(data),
     });
-    if (response.status===401) throw new Expired(path==='login'?'Check your password.':'Sign in again.');
+    if (response.status===401) throw new Expired(path==='login'?'Check your credentials and authenticator code.':'Sign in again.');
     if (response.status===409) throw Error('The order changed on another device. Refresh and try again.');
     if (!response.ok) throw Error('Request failed ('+response.status+'). Refresh before retrying.');
     return await response.json();
@@ -41,6 +41,7 @@ export default function App(){
 }
 
 function Workspace(){
+  const [code,setCode]=useState('');
   const [url,setUrl]=useState(''), [username,setUsername]=useState(''), [password,setPassword]=useState('');
   const [server,setServer]=useState(''), [properties,setProperties]=useState<Property[]>([]);
   const [site,setSite]=useState<Property|null>(null), [tab,setTab]=useState<Tab>('orders');
@@ -84,7 +85,7 @@ function Workspace(){
   function clear(){
     version.current=null;setConnection('Connecting…');
     setServer('');setSite(null);setProperties([]);setRecords(empty());setDraft('');
-    setPassword('');setQuery('');setTab('orders');
+    setPassword('');setCode('');setQuery('');setTab('orders');
   }
   async function run(fn:()=>Promise<void>){
     if(lock.current)return;
@@ -99,8 +100,8 @@ function Workspace(){
     const origin=url.trim().replace(/\/+$/,'');
     if(!/^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/i.test(origin)||!password)
       throw Error('Enter your trusted HTTPS server address without a path, and your workspace password.');
-    await request(origin,'login','POST',{username,password});
-    setPassword('');
+    await request(origin,'login','POST',{username,password,code});
+    setPassword('');setCode('');
     const list=await request<Property[]>(origin,'properties');
     setServer(origin);setProperties(list);
   }
@@ -168,6 +169,9 @@ function Workspace(){
       <Text style={s.label}>Workspace password</Text>
       <TextInput style={s.input} secureTextEntry autoCapitalize="none" value={password}
         editable={!busy} onChangeText={setPassword} onSubmitEditing={()=>run(login)}/>
+      <Text style={s.label}>Authenticator code (if enabled)</Text>
+      <TextInput style={s.input} accessibilityLabel="Authenticator code" keyboardType="number-pad"
+        autoComplete="one-time-code" maxLength={6} value={code} editable={!busy} onChangeText={setCode}/>
       {button('Sign in',()=>run(login),true)}
     </ScrollView>:<ScrollView key={String(site?.id)+tab} keyboardShouldPersistTaps="handled"
         contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={busy}

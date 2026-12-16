@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Team access · Building Brain</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#08121f;color:#f5f9ff;font:16px/1.55 system-ui;max-width:690px;padding:5vh 18px}
+a,small{color:#7be6cd}section,output{display:block;background:#101f30;border:1px solid #345066;border-radius:16px;padding:22px;margin:18px 0}
+label,input,select{display:block;width:100%}input,select,button{font:inherit;color:inherit;background:#0a1724;border:1px solid #577389;border-radius:9px;padding:10px;margin:6px 0 14px}
+button{cursor:pointer;margin-right:8px}form button{background:#79eaca;color:#08121f;font-weight:700;padding:12px 20px}
+p,li{color:#bcd0df}ul{padding:0;list-style:none}li{border-top:1px solid #345066;padding:12px 0}
+code,output,li{overflow-wrap:anywhere}code{color:#80eed0;user-select:all;font-size:16px}
+[hidden],output:empty{display:none}h1,h2{line-height:1.2}h2{font-size:20px}
+</style><script defer src="team.js"></script></head>
+<body><a href="/">← Building Brain</a>
+<h1 id="heading">Team access</h1>
+<output id="message" aria-live="polite"></output>
+<main id="admin" hidden>
+<section><h2>Invite a teammate</h2><p id="security"></p>
+<p>Everyone can read all property records and downloads. Technicians can also update work orders, complete maintenance and add notes.</p>
+<form id="invite">
+<label>Username<input name="username" required pattern="[a-z0-9_.\-]{1,64}" maxlength="64" placeholder="alex" autocomplete="off"></label>
+<label>Access<select name="role"><option value="viewer">Viewer</option><option value="technician">Technician</option></select></label>
+<button>Create invitation</button></form></section>
+<section><h2>Managed accounts</h2><p>Reset immediately disables access until the member sets a new password and authenticator. Verify their identity first.</p><ul id="members"></ul></section>
+<section><h2>Recent access changes</h2><ul id="events"></ul></section>
+</main>
+<section id="join" hidden>
+<form id="activate" autocomplete="off">
+<label>Invitation or reset code<input name="token" required minlength="40" maxlength="64" spellcheck="false" autocapitalize="none"></label>
+<label>New password (14 characters minimum)<input type="password" name="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
+<p>In your authenticator app, add a time-based account for Building Brain using this private setup key. Keep the key to yourself.</p>
+<code id="seed"></code>
+<label>Six-digit authenticator code<input name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>
+<button>Activate account</button></form>
+</section></body></html>

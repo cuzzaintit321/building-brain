@@ -80,6 +80,14 @@ def restore(source, target):
             names = inspect_db(target / DB_NAME)
             if set(manifest) != names | {DB_NAME}:
                 raise ValueError("Incomplete backup")
+            # Never revive outstanding invitations or sessions after a rollback.
+            with closing(sqlite3.connect(target / DB_NAME)) as restored:
+                tables = {r[0] for r in restored.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                with restored:
+                    if "sessions" in tables:
+                        restored.execute("DELETE FROM sessions")
+                    if "members" in tables:
+                        restored.execute("UPDATE members SET invitation=NULL,expires=0 WHERE hash IS NULL")
             (target / "uploads").mkdir(mode=0o700)
             for name in names:
                 copy(name)

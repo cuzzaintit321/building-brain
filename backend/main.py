@@ -18,7 +18,7 @@ UPLOADS=DATA/'uploads';UPLOADS.mkdir(exist_ok=True)
 DB=DATA/'buildingbrain.db'
 SECRET=os.environ.get('SECRET_KEY','')
 PASSWORD=os.environ.get('ADMIN_PASSWORD','')
-if not SECRET or not PASSWORD:
+if not SECRET or not PASSWORD or SECRET.startswith("REPLACE_WITH_") or PASSWORD.startswith("REPLACE_WITH_"):
     raise RuntimeError('Set SECRET_KEY and ADMIN_PASSWORD in your .env before starting Building Brain')
 app=FastAPI(title='Building Brain 2.0',docs_url=None,redoc_url=None)
 app.add_middleware(SessionMiddleware,secret_key=SECRET,https_only=os.environ.get('COOKIE_SECURE','false').lower()=='true',same_site='lax',max_age=86400)
@@ -26,6 +26,8 @@ app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 
 @app.middleware('http')
 async def security_headers(request: Request, call_next):
+    if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+        return JSONResponse({"detail": "Use the workspace origin"}, status_code=403)
     response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'
@@ -109,18 +111,11 @@ for name, account in USERS.items():
         raise RuntimeError("Invalid WORKSPACE_USERS account")
 
 
-def session_tag(name):
-    credential = PASSWORD if name == "admin" else USERS[name]["hash"]
-    return hmac.new(SECRET.encode(), json.dumps([name, credential]).encode(), "sha256").hexdigest()
+from backend.access import Access
 
-
-def principal(request):
-    name = request.session.get("username")
-    if name != "admin" and name not in USERS:
-        return None
-    if not hmac.compare_digest(request.session.get("tag", ""), session_tag(name)):
-        return None
-    return {"username": name, "role": "admin" if name == "admin" else USERS[name]["role"]}
+access = Access(db, USERS, PASSWORD, os.getenv("ADMIN_TOTP_SECRET", ""))
+access.register(app, SECRET)
+principal = access.principal
 
 
 def auth(request: Request):
@@ -175,6 +170,7 @@ def session(request: Request):
     return {"authenticated": bool(user), **(user or {})}
 
 class Login(BaseModel):
+    code: str = Field(default="", max_length=6)
     username: str = Field(default="admin", max_length=64)
     password: str = Field(max_length=1024)
 
@@ -191,20 +187,13 @@ def login(payload:Login,request:Request):
             raise HTTPException(429,'Too many login attempts',headers={'Retry-After':'60'})
         c.execute('INSERT INTO login_attempts VALUES (?)',(now,))
     name = payload.username.strip().lower() or "admin"
-    if name == "admin":
-        valid = hmac.compare_digest(payload.password.encode(), PASSWORD.encode())
-    else:
-        account = USERS.get(name)
-        salt, expected = (account["hash"] if account else "00"*16 + ":" + "00"*32).split(":")
-        result = hashlib.pbkdf2_hmac("sha256", payload.password.encode(), bytes.fromhex(salt), 600000)
-        valid = hmac.compare_digest(result.hex(), expected) and bool(account)
-    if not valid:
-        raise HTTPException(401, "Invalid password")
-    request.session.clear()
-    request.session.update(username=name, tag=session_tag(name))
-    return {'ok':True}
+    return access.login(request, name, payload.password, payload.code)
+
+
 @app.post('/api/logout')
-def logout(request:Request):request.session.clear();return {'ok':True}
+def logout(request: Request):
+    return access.logout(request)
+
 
 class Property(BaseModel):name:str=Field(min_length=1,max_length=140);address:str='';notes:str=''
 @app.get('/api/properties',dependencies=[Depends(auth)])
