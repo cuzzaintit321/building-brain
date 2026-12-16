@@ -4,6 +4,18 @@
 
 Use one installation per organization on a private network or VPN. Everyone in a workspace can read every property and download. Do not use the property selector to separate customers. The web and native clients need a connection. This build does not collect subscriptions or distribute store-signed mobile apps.
 
+## Optional dedicated customer instance
+
+From the source checkout on a Linux Docker host, prepare one private installation per company. Use a different name and unused port for each. This command copies the current runtime, generates unique secrets and writes a loopback-only Compose project under your home directory. It does not start containers, register DNS, configure TLS or charge anyone.
+
+```sh
+python3 scripts/provision.py north --port 18124
+cd "$HOME/building-brain-instances/north"
+sudo install -d -m 750 -o 10001 -g 10001 data
+```
+
+Enroll the administrator authenticator using this directory's .env as described below. Start Compose here, point a private HTTPS hostname at 127.0.0.1:18124 and run the checks below using that port. Keep the parent directory private. Updates to the source checkout do not change copies. To upgrade a copy, back up first and refresh backend, static, requirements.txt, Dockerfile and snapshot.py from the reviewed version. Preserve .env, data, workspace.json and the instance-specific Compose mapping. Review Compose changes separately.
+
 ## Prepare or upgrade
 
 1. Back up the existing configuration, database and uploads. Record the running commit. Complete the recovery drill in the README on a separate path. Do not test on live property records.

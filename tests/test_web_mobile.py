@@ -198,3 +198,30 @@ def test_independent_installations_and_recovery(tmp_path, monkeypatch):
             assert restored.get(download).content == b"Sample maintenance record"
             assert restored.get("/api/team").json()["members"][0]["status"] == "expired"
         assert first.get(download).is_success
+
+
+def test_workspace_provisioning(tmp_path):
+    from scripts.provision import provision
+    import socket
+    import pytest
+    def free_port():
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+    port = free_port()
+    first = provision(tmp_path, "north", port)
+    with pytest.raises(FileExistsError):
+        provision(tmp_path, "north", port)
+    with pytest.raises(ValueError):
+        provision(tmp_path, "south", port)
+    with pytest.raises(ValueError):
+        provision(tmp_path, "../invalid", port)
+    other = free_port()
+    while other == port:
+        other = free_port()
+    second = provision(tmp_path, "south", other)
+    for path, selected in [(first,port), (second,other)]:
+        assert (path/".env").stat().st_mode & 0o777 == 0o600
+        assert f"127.0.0.1:{selected}:8000" in (path/"compose.yaml").read_text()
+        assert (path/"backend/access.py").exists()
+    assert (first/".env").read_text() != (second/".env").read_text()

@@ -3,6 +3,8 @@ import os, sqlite3, secrets, hashlib, hmac, re, io, json, datetime, pathlib
 from contextlib import contextmanager
 from typing import Optional
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Depends
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -23,6 +25,13 @@ if not SECRET or not PASSWORD or SECRET.startswith("REPLACE_WITH_") or PASSWORD.
 app=FastAPI(title='Building Brain 2.0',docs_url=None,redoc_url=None)
 app.add_middleware(SessionMiddleware,secret_key=SECRET,https_only=os.environ.get('COOKIE_SECURE','false').lower()=='true',same_site='lax',max_age=86400)
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
+
+@app.exception_handler(RequestValidationError)
+async def validate_input(request: Request, exc: RequestValidationError):
+    if request.url.path in ("/api/login", "/api/enroll"):
+        return JSONResponse({"detail": "Check the account fields and code format"}, status_code=422)
+    return await request_validation_exception_handler(request, exc)
+
 
 @app.middleware('http')
 async def security_headers(request: Request, call_next):
