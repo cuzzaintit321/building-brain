@@ -18,10 +18,10 @@ code,output,li{overflow-wrap:anywhere}code{color:#80eed0;user-select:all;font-si
 <output id="message" aria-live="polite"></output>
 <main id="admin" hidden>
 <section><h2>Invite a teammate</h2><p id="security"></p>
-<p>Everyone can read all property records and downloads. Technicians can also update work orders, complete maintenance and add notes.</p>
+<p>Everyone can read all property records and downloads. Technicians can also update work orders, complete maintenance and add notes. Supervisors can view location sharing only for assigned technicians, configured in Workforce.</p>
 <form id="invite">
 <label>Username<input name="username" required pattern="[a-z0-9_.\-]{1,64}" maxlength="64" placeholder="alex" autocomplete="off"></label>
-<label>Access<select name="role"><option value="viewer">Viewer</option><option value="technician">Technician</option></select></label>
+<label>Access<select name="role"><option value="viewer">Viewer</option><option value="technician">Technician</option><option value="supervisor">Supervisor</option></select></label>
 <button>Create invitation</button></form></section>
 <section><h2>Managed accounts</h2><p>Reset immediately disables access until the member sets a new password and authenticator. Verify their identity first.</p><ul id="members"></ul></section>
 <section><h2>Recent access changes</h2><ul id="events"></ul></section>

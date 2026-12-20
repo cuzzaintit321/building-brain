@@ -2,6 +2,8 @@ name: Web and mobile
 on:
   push:
     branches: [main, web-mobile]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,9 +16,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt pytest
-      - run: python -m pytest -q tests/test_web_mobile.py tests/test_property_knowledge.py
-      - run: node --check static/app.js && node --test tests/test_geolocation.cjs
-      - run: pip install playwright && python tests/browser_sync.py
+      - run: python -m pytest -q tests/test_web_mobile.py tests/test_property_knowledge.py tests/test_workforce.py
+      - run: node --check static/app.js && node --check static/workforce.js && node --test tests/test_geolocation.cjs
+      - run: pip install playwright && PYTHONPATH=. python tests/browser_sync.py && PYTHONPATH=. python tests/browser_workforce.py
   mobile:
     if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[web only]')
     runs-on: ubuntu-latest

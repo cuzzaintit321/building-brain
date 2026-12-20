@@ -86,6 +86,10 @@ def restore(source, target):
                 with restored:
                     if "sessions" in tables:
                         restored.execute("DELETE FROM sessions")
+                    if "workforce_shifts" in tables:
+                        restored.execute("DELETE FROM workforce_shifts")
+                    if "workforce_history" in tables:
+                        restored.execute("DELETE FROM workforce_history")
                     if "members" in tables:
                         restored.execute("UPDATE members SET invitation=NULL,expires=0 WHERE hash IS NULL")
             (target / "uploads").mkdir(mode=0o700)

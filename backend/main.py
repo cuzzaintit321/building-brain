@@ -115,7 +115,7 @@ if not isinstance(USERS, dict):
     raise RuntimeError("WORKSPACE_USERS must be a JSON object")
 for name, account in USERS.items():
     if (not re.fullmatch(r"[a-z0-9_.-]{1,64}", name) or name == "admin"
-            or not isinstance(account, dict) or account.get("role") not in ("viewer", "technician")
+            or not isinstance(account, dict) or account.get("role") not in ("viewer", "technician", "supervisor")
             or not re.fullmatch(r"[0-9a-f]{32}:[0-9a-f]{64}", account.get("hash", ""))):
         raise RuntimeError("Invalid WORKSPACE_USERS account")
 
@@ -125,6 +125,9 @@ from backend.access import Access
 access = Access(db, USERS, PASSWORD, os.getenv("ADMIN_TOTP_SECRET", ""))
 access.register(app, SECRET)
 principal = access.principal
+
+from backend.workforce import register as register_workforce
+register_workforce(app, db, access)
 
 
 def auth(request: Request):

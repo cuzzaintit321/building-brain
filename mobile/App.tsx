@@ -3,6 +3,7 @@ import {
   ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Platform, Pressable, RefreshControl,
   ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import * as Location from 'expo-location';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 
 type Property = {id:number; name:string; address:string};
@@ -17,18 +18,19 @@ const paths = Object.keys(tabs) as Tab[];
 const empty = ():Record<Tab,Item[]> => ({orders:[],assets:[],pm:[],notes:[]});
 
 class Expired extends Error {}
+class RequestError extends Error { constructor(readonly status:number,message:string){super(message);} }
 async function request<T>(server:string, path:string, method='GET', data?:unknown):Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(()=>controller.abort(), 25000);
   try {
     const response = await fetch(server+'/api/'+path, {
       method, credentials:'include', signal:controller.signal,
-      headers: data instanceof FormData ? {} : {'Content-Type':'application/json'},
+      headers: data instanceof FormData ? {} : {'Content-Type':'application/json',...(path.startsWith('workforce/')?{'X-Workspace-Action':'workforce'}:{})},
       body: data instanceof FormData ? data : JSON.stringify(data),
     });
     if (response.status===401) throw new Expired(path==='login'?'Check your credentials and authenticator code.':'Sign in again.');
-    if (response.status===409) throw Error('The order changed on another device. Refresh and try again.');
-    if (!response.ok) throw Error('Request failed ('+response.status+'). Refresh before retrying.');
+    if (response.status===409 && !path.startsWith('workforce/')) throw Error('The order changed on another device. Refresh and try again.');
+    if (!response.ok) { const result=await response.json().catch(()=>({})); throw new RequestError(response.status,typeof result.detail==='string'?result.detail:'Request failed ('+response.status+'). Refresh before retrying.'); }
     return await response.json();
   } finally {clearTimeout(timeout);}
 }
@@ -43,6 +45,7 @@ export default function App(){
 function Workspace(){
   const [code,setCode]=useState('');
   const [url,setUrl]=useState(''), [username,setUsername]=useState(''), [password,setPassword]=useState('');
+  const [role,setRole]=useState('');
   const [server,setServer]=useState(''), [properties,setProperties]=useState<Property[]>([]);
   const [site,setSite]=useState<Property|null>(null), [tab,setTab]=useState<Tab>('orders');
   const [records,setRecords]=useState(empty), [draft,setDraft]=useState('');
@@ -84,7 +87,7 @@ function Workspace(){
   },[server,site?.id,busy]);
   function clear(){
     version.current=null;setConnection('Connecting…');
-    setServer('');setSite(null);setProperties([]);setRecords(empty());setDraft('');
+    setServer('');setRole('');setSite(null);setProperties([]);setRecords(empty());setDraft('');
     setPassword('');setCode('');setQuery('');setTab('orders');
   }
   async function run(fn:()=>Promise<void>){
@@ -103,7 +106,8 @@ function Workspace(){
     await request(origin,'login','POST',{username,password,code});
     setPassword('');setCode('');
     const list=await request<Property[]>(origin,'properties');
-    setServer(origin);setProperties(list);
+    const session=await request<{role:string}>(origin,'session');
+    setRole(session.role);setServer(origin);setProperties(list);
   }
   async function readRecords(p:Property){
     const results=await Promise.all(paths.map(k=>request<Item[]>(server,k+'?property_id='+p.id)));
@@ -156,6 +160,7 @@ function Workspace(){
         try{await request(server,'logout','POST');}finally{clear();}
       })):null}</View>
     {!!server&&<Text style={s.connection} numberOfLines={1}>{connection} · {server}</Text>}
+    {!!server&&role==='technician'&&<WorkforceSharing server={server}/>}
     {!server?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
       <Text style={s.kicker}>FIELD OPERATIONS</Text><Text style={s.title}>Connect to your workspace</Text>
       <Text style={s.muted}>Use the same trusted HTTPS address and password as the web app.</Text>
@@ -210,7 +215,89 @@ function Workspace(){
     </ScrollView>}
   </View>;
 }
+type TrackingPolicy={enabled:boolean;retention_days:number;notice_version:number;shift_id:string|null};
+function WorkforceSharing({server}:{server:string}){
+  const [policy,setPolicy]=useState<TrackingPolicy|null>(null);
+  const [sharing,setSharing]=useState(false),[busy,setBusy]=useState(false);
+  const [status,setStatus]=useState('Checking location sharing…');
+  const shift=useRef<string|null>(null), mounted=useRef(false), pending=useRef(false);
+  const interval=useRef<ReturnType<typeof setInterval>|null>(null);
+  const last=useRef(0), sending=useRef(false);
+  function clearTimer(){if(interval.current)clearInterval(interval.current);interval.current=null;}
+  async function stop(message='Not sharing.'){
+    const id=shift.current;shift.current=null;clearTimer();
+    if(mounted.current){setSharing(false);setStatus(message);}
+    if(id)try{await request(server,'workforce/stop','POST',{shift_id:id});}
+    catch{if(mounted.current)setStatus('Collection stopped; server confirmation unavailable. Last fix expires automatically.');}
+  }
+  async function refreshPolicy(){
+    if(pending.current)return;
+    try{
+      const p=await request<TrackingPolicy>(server,'workforce/status');
+      if(!mounted.current||pending.current)return;
+      setPolicy(p);
+      if(shift.current&&p.shift_id!==shift.current)await stop('Sharing ended. Start again when ready.');
+      else if(!shift.current&&p.shift_id&&!pending.current){shift.current=p.shift_id;await stop();}
+      else if(!shift.current&&!pending.current)setStatus(p.enabled?'Not sharing.':'Sharing is disabled by your administrator.');
+    }catch{if(mounted.current&&!shift.current)setStatus('Location sharing unavailable.');}
+  }
+  async function send(){
+    const id=shift.current;
+    if(!id||sending.current||AppState.currentState!=='active'||Date.now()-last.current<11000)return;
+    sending.current=true;
+    try{
+      const fix=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});
+      if(!mounted.current||shift.current!==id||AppState.currentState!=='active')return;
+      const {latitude,longitude,accuracy}=fix.coords;
+      if(accuracy===null)throw Error('GPS accuracy unavailable.');
+      await request(server,'workforce/fix','POST',{shift_id:id,latitude,longitude,accuracy,captured_at:fix.timestamp/1000});
+      if(shift.current===id&&mounted.current){last.current=Date.now();setStatus('Sharing · ±'+Math.round(accuracy)+' m · '+new Date().toLocaleTimeString());}
+    }catch(error){
+      if(error instanceof Expired||(error instanceof RequestError&&[403,409].includes(error.status)))await stop('Sharing ended. Start again when ready.');
+      else if(mounted.current&&shift.current===id)setStatus('GPS or network unavailable. Last fix will become stale.');
+    }finally{sending.current=false;}
+  }
+  async function begin(p:TrackingPolicy){
+    if(pending.current||shift.current||!mounted.current||AppState.currentState!=='active')return;
+    pending.current=true;setBusy(true);setStatus('Requesting location permission…');
+    try{
+      const permission=await Location.requestForegroundPermissionsAsync();
+      if(!permission.granted)throw Error('Location permission not granted.');
+      if(!mounted.current||AppState.currentState!=='active')return;
+      const result=await request<{shift_id:string}>(server,'workforce/start','POST',{acknowledged:true,notice_version:p.notice_version,retention_days:p.retention_days});
+      shift.current=result.shift_id;last.current=0;
+      if(!mounted.current||AppState.currentState!=='active'){await stop();return;}
+      setSharing(true);setStatus('Sharing · obtaining GPS fix…');
+      interval.current=setInterval(()=>void send(),20000);
+      void send();
+    }catch(error){if(mounted.current)setStatus(error instanceof Error?error.message:'Cannot start location sharing.');}
+    finally{pending.current=false;if(mounted.current)setBusy(false);}
+  }
+  useEffect(()=>{
+    mounted.current=true;void refreshPolicy();
+    const poll=setInterval(()=>{if(AppState.currentState==='active')void refreshPolicy();},15000);
+    const listener=AppState.addEventListener('change',state=>{
+      if(state!=='active')void stop('Sharing paused: app is not active. Start again when ready.');
+      else void refreshPolicy();
+    });
+    return ()=>{mounted.current=false;clearInterval(poll);listener.remove();void stop();};
+  },[server]);
+  function consent(){
+    if(!policy?.enabled)return;
+    const retention=policy.retention_days?'History is kept for up to '+policy.retention_days+' day(s).':'No location history is stored.';
+    Alert.alert('Share location while on duty?',
+      'Administrators and assigned supervisors can see your GPS position, accuracy and update time. '+retention+' Sharing stops when you leave the app, stop sharing, sign out, or the session expires. Keep the app open during your shift. GPS is not proof of attendance.',
+      [{text:'Cancel',style:'cancel'},{text:'I understand — start',onPress:()=>void begin(policy)}]);
+  }
+  return <View style={s.tracking}>
+    <Text style={s.kicker}>ON-DUTY LOCATION</Text>
+    <Text accessibilityLiveRegion="polite" style={s.muted}>{status}</Text>
+    {(policy?.enabled||sharing)&&<Pressable accessibilityRole="button" disabled={busy} style={[s.button,sharing?s.chip:s.primary,busy&&s.dim]}
+      onPress={sharing?()=>void stop():consent}><Text style={sharing?s.accent:s.dark}>{sharing?'Stop sharing / clock out':'Start location sharing'}</Text></Pressable>}
+  </View>;
+}
 const s=StyleSheet.create({
+  tracking:{marginHorizontal:18,marginTop:8,padding:10,backgroundColor:'#102338',borderRadius:12,gap:6},
   connection:{color:"#9edecd",paddingHorizontal:18,paddingTop:8,fontSize:13},
   fill:{flex:1,backgroundColor:'#08121f'},grow:{flex:1},
   header:{paddingHorizontal:18,minHeight:68,borderBottomColor:'#233b51',borderBottomWidth:1},
