@@ -1,7 +1,9 @@
 import importlib.util
 from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
+
 
 @pytest.fixture
 def brain(monkeypatch,tmp_path):
@@ -19,10 +21,19 @@ def brain(monkeypatch,tmp_path):
 def new_property(c,name):
     return c.post('/api/properties',json={'name':name}).json()['id']
 
-def lesson(c,p,**overrides):
-    payload=dict(brand='ExampleBrand',model='ABC-123',category='Washer',title='Error E25',kind='Error code',content='E25 documented observation alpha',source='Example test manual p. 2',approved=True)
+def lesson(c, p, **overrides):
+    payload = {
+        'brand': 'ExampleBrand',
+        'model': 'ABC-123',
+        'category': 'Washer',
+        'title': 'Error E25',
+        'kind': 'Error code',
+        'content': 'E25 documented observation alpha',
+        'source': 'Example test manual p. 2',
+        'approved': True,
+    }
     payload.update(overrides)
-    return c.post('/api/knowledge',params={'property_id':p},json=payload)
+    return c.post('/api/knowledge', params={'property_id': p}, json=payload)
 
 def ask(c,p,q,asset_id=None):
     return c.post('/api/ask',json={'property_id':p,'question':q,'asset_id':asset_id})
@@ -50,7 +61,7 @@ def test_approval_requires_source_and_crud(brain):
     p=new_property(brain,'A');other=new_property(brain,'B')
     assert lesson(brain,p,source='').status_code==422
     kid=lesson(brain,p,approved=False,source='').json()['id']
-    payload=dict(brand='ExampleBrand',title='Verified',content='Verified observation',source='Manual',approved=True)
+    payload = {'brand': 'ExampleBrand', 'title': 'Verified', 'content': 'Verified observation', 'source': 'Manual', 'approved': True}
     assert brain.put(f'/api/knowledge/{kid}',params={'property_id':other},json=payload).status_code==404
     assert brain.put(f'/api/knowledge/{kid}',params={'property_id':p},json=payload).status_code==200
     assert brain.get('/api/knowledge',params={'property_id':p}).json()[0]['approved']==1

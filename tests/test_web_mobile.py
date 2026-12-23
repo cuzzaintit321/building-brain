@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 
@@ -32,8 +33,8 @@ def test_shared_records_and_order_conflict(tmp_path, monkeypatch):
         assert revision(web)>before
         url = f'/api/orders/{oid}'
         assert web.put(url, json=dict(order, assignee='Lee')).is_success
-        change = dict(property_id=pid, previous='Open', status='In Progress')
-        assert mobile.patch(url+'/status', json=dict(change, property_id=pid+1)).status_code == 409
+        change = {'property_id': pid, 'previous': 'Open', 'status': 'In Progress'}
+        assert mobile.patch(url + '/status', json={**change, 'property_id': pid + 1}).status_code == 409
         assert mobile.patch(url+'/status', json=change).is_success
         last = revision(mobile)
         assert web.put(url, json=dict(order,previous_status='Open')).status_code == 409
@@ -103,6 +104,8 @@ def test_workspace_roles(tmp_path, monkeypatch):
 
 
 def test_team_lifecycle(tmp_path, monkeypatch):
+    import time
+
     import pyotp
     monkeypatch.setenv('DATA_DIR', str(tmp_path))
     monkeypatch.setenv('ADMIN_PASSWORD', 'temporary-admin')
@@ -110,6 +113,8 @@ def test_team_lifecycle(tmp_path, monkeypatch):
     monkeypatch.setenv('WORKSPACE_USERS', '{}')
     admin_seed = pyotp.random_base32()
     monkeypatch.setenv('ADMIN_TOTP_SECRET', admin_seed)
+    fake_now = [1_700_000_010.0]
+    monkeypatch.setattr(time, 'time', lambda: fake_now[0])
     spec = importlib.util.spec_from_file_location('team_test', Path(__file__).resolve().parents[1]/'backend/main.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -118,7 +123,7 @@ def test_team_lifecycle(tmp_path, monkeypatch):
         assert member.get('/api/team').status_code == 403
         login = {'password':'temporary-admin'}
         assert admin.post('/api/login', json=login).status_code == 401
-        login['code'] = pyotp.TOTP(admin_seed).now()
+        login['code'] = pyotp.TOTP(admin_seed).at(fake_now[0])
         assert admin.post('/api/login', json=login).is_success
         assert member.post('/api/login', json=login).status_code == 401
         invite = {'username':'pat','role':'viewer'}
@@ -126,13 +131,13 @@ def test_team_lifecycle(tmp_path, monkeypatch):
         token = admin.post('/api/team/invite', json=invite).json()['token']
         assert admin.post('/api/team/invite', json=invite).status_code == 409
         seed = pyotp.random_base32()
-        payload = dict(token=token, seed=seed, password='example-long-password', code=pyotp.TOTP(seed).now())
+        payload = {'token': token, 'seed': seed, 'password': 'example-long-password', 'code': pyotp.TOTP(seed).at(fake_now[0])}
         assert member.post('/api/enroll', json=payload).is_success
         assert member.post('/api/enroll', json=payload).status_code == 400
         assert all(x not in admin.get('/api/team').text for x in [token,seed,payload['password']])
-        credentials = dict(username='pat',password=payload['password'])
+        credentials = {'username': 'pat', 'password': payload['password']}
         assert member.post('/api/login',json=credentials).status_code == 401
-        credentials['code'] = pyotp.TOTP(seed).now()
+        credentials['code'] = pyotp.TOTP(seed).at(fake_now[0])
         assert member.post('/api/login',json=credentials).is_success
         assert member.get('/api/properties').is_success
         assert member.post('/api/team/pat/reset').status_code == 403
@@ -144,9 +149,10 @@ def test_team_lifecycle(tmp_path, monkeypatch):
         assert member.post('/api/enroll',json=payload).status_code == 400
         payload['token'] = admin.post('/api/team/pat/reset').json()['token']
         payload['seed'] = pyotp.random_base32()
-        payload['code'] = pyotp.TOTP(payload['seed']).now()
+        fake_now[0] += 30.0
+        payload['code'] = pyotp.TOTP(payload['seed']).at(fake_now[0])
         assert member.post('/api/enroll',json=payload).is_success
-        credentials['code'] = pyotp.TOTP(payload['seed']).now()
+        credentials['code'] = pyotp.TOTP(payload['seed']).at(fake_now[0])
         assert member.post('/api/login',json=credentials).is_success
         assert admin.post('/api/team/pat/remove').is_success
         assert member.get('/api/properties').status_code == 401
@@ -201,9 +207,11 @@ def test_independent_installations_and_recovery(tmp_path, monkeypatch):
 
 
 def test_workspace_provisioning(tmp_path):
-    from scripts.provision import provision
     import socket
+
     import pytest
+
+    from scripts.provision import provision
     def free_port():
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))

@@ -1,0 +1,15 @@
+*
+!Dockerfile
+!requirements.txt
+!backend/
+!backend/**
+!static/
+!static/**
+**/__pycache__/
+**/*.pyc
+.env
+.git/
+data/
+appdata/
+*.db
+*.sqlite3

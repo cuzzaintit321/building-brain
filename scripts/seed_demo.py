@@ -2,11 +2,14 @@
 Usage (inside app container): python scripts/seed_demo.py
 """
 from __future__ import annotations
+
 import sys
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from app.db import initialize,db,one
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.db import db, initialize, one
 from app.ingest import chunks
+
 
 def main():
     initialize()

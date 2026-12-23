@@ -2,7 +2,9 @@ services:
   building-brain:
     build: .
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     ports:
       - "127.0.0.1:8124:8000"
     volumes:
@@ -15,6 +17,8 @@ services:
       - ALL
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+      APP_ENV: "production"
     security_opt:
       - no-new-privileges:true
     healthcheck:
