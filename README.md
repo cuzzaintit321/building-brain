@@ -28,6 +28,18 @@ Add the following to the private .env file, replacing HASH with the full output.
 WORKSPACE_USERS='{"sam":{"role":"technician","hash":"HASH"}}'
 ```
 
+## Engineering overview
+
+An applied facilities-engineering system that connects web and mobile clients through a persistent work-order and equipment workspace. The architecture supports field technicians and administrators without assuming a completed multi-organization commercial release; the roadmap below explicitly distinguishes proposed functionality.
+
+**Source map**
+
+- [`app`](app) — Server-side application.
+- [`backend`](backend) — Backend source.
+- [`mobile`](mobile) — Mobile client.
+- [`docs`](docs) — Architecture documentation.
+- [`tests`](tests) — Web regression tests.
+
 ## What you can do
 
 | Task | Web workspace | Native mobile preview |
