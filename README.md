@@ -284,7 +284,7 @@ A technician can select an asset and ask Brain for relevant source-grounded info
 | Documents and media | Local mounted storage currently; tenant-scoped object storage planned |
 | AI | Source-grounded retrieval with optional OpenAI Responses API |
 | Deployment | Docker Compose currently; managed cloud deployment planned |
-| Billing | Stripe subscriptions, trials and self-service onboarding (planned) |
+| Billing | Disabled-by-default Stripe test-mode pilot for one isolated installation; no live billing |
 
 ### Proposed subscription model
 
@@ -314,7 +314,7 @@ Illustrative launch pricing only; not available for purchase and subject to cust
 
 ### Commercial release gates
 
-Before a public SaaS release: implement multi-tenant isolation and independently review permissions, invitations, MFA and operator-assisted recovery; validate real-time and offline workflows; add secure uploads, billing, monitoring, backups and restore drills; run Android/iOS and desktop device testing; complete security and accessibility reviews; and validate the product with pilot customers.
+The billing pilot accepts only Stripe test-mode API keys and stays disabled unless explicitly configured. It has no tenant provisioning, subscription entitlements, reconciliation or production billing activation. Workspace separation is currently one isolated installation and data volume per organization; this is not shared-service tenant isolation. No public SaaS release until multi-tenant isolation and independently reviewed permissions, invitations, MFA and recovery are complete; billing lifecycle controls, monitoring, backups and restore drills are validated; real-time/offline workflows and Android/iOS/desktop devices are tested; security and accessibility reviews pass; and pilot customers validate the product.
 
 The draft Connect API provides technician authentication, property-scoped assignments, status updates and an admin activity endpoint. It has not been merged or verified as production-ready. The native preview uses the single-workspace API with named roles. No commercial availability is claimed.
 

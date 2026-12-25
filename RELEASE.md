@@ -2,7 +2,13 @@
 
 ## Release scope
 
-Use one installation per organization on a private network or VPN. Everyone in a workspace can read every property and download. Do not use the property selector to separate customers. The web and native clients need a connection. This build does not collect subscriptions or distribute store-signed mobile apps.
+Use one installation and data volume per organization on a private network or VPN. Everyone in a workspace can read every property and download. Do not use the property selector to separate customers. The web and native clients need a connection. Billing is a disabled-by-default, test-mode-only pilot for one installation; it does not support shared-service tenants, subscription entitlements, reconciliation or live charges. Store-signed mobile apps are not distributed.
+
+## Billing pilot status and release blockers
+
+The authenticated `/billing` page and `/api/billing/*` endpoints require an administrator. When enabled, the API accepts only Stripe test-mode secret keys, requires a configured HTTPS origin and prices, verifies signed test webhooks, and records recognized events idempotently for the current isolated workspace. Status is read from Stripe; webhooks do not grant access or change entitlements. Use mocked Stripe responses in automated tests. Do not configure live keys, provision live products, or enable billing in production.
+
+This is not commercial billing readiness. Remaining blockers include reviewed tenant provisioning and isolation across all records, uploads and API routes; role and account lifecycle review; subscription entitlement and cancellation behavior; webhook reconciliation and operational monitoring; privacy/security and accessibility reviews; restore/recovery validation; and customer pilot acceptance. The original billing PR #14 remains open and is not a release approval.
 
 ## Optional dedicated customer instance
 
@@ -40,11 +46,11 @@ Run in a clean environment from the project root.
 
 ```sh
 python -m pip install -r requirements.txt pytest playwright
-python -m pytest -q tests/test_web_mobile.py tests/test_property_knowledge.py
+python -m pytest -q
 node --check static/app.js && node --check static/team.js
 node --test tests/test_geolocation.cjs
 python tests/browser_sync.py
 (cd mobile && npm install && npm run typecheck && npx expo export --platform ios --platform android)
 ```
 
-The browser check uses Chrome or a Chromium executable selected with CHROMIUM_PATH. Run the native Android build in GitHub Actions. Test the updated apps on physical devices before distribution. Verify proxy and backup behavior on the intended host. Public multi-customer service still requires tenant provisioning and isolation, billing, production monitoring, privacy and security review, accessibility checks and pilot acceptance.
+The browser check uses Chrome or a Chromium executable selected with CHROMIUM_PATH. Run the native Android build in GitHub Actions. Test the updated apps on physical devices before distribution. Verify proxy and backup behavior on the intended host. Public multi-customer service still requires tenant provisioning and isolation, production billing lifecycle controls, monitoring, privacy and security review, accessibility checks and pilot acceptance. CI tests use mocked Stripe responses only; they do not contact Stripe.

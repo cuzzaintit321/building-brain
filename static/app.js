@@ -6,7 +6,7 @@ async function api(path,opt={}){const r=await fetch('/api'+path,{credentials:'sa
 const json=(method,data)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 function toast(s){$('#toast').textContent=s;$('#toast').classList.remove('hidden');setTimeout(()=>$('#toast').classList.add('hidden'),3000)}
 function showLogin(){syncVersion=null;$('#login').classList.remove('hidden');$('#app').classList.add('hidden')}
-function showApp(role){$("#team-link").classList.toggle("hidden",role!=="admin");syncVersion=null;$('#login').classList.add('hidden');$('#app').classList.remove('hidden')}
+function showApp(role){$("#team-link").classList.toggle("hidden",role!=="admin");$("#billing-link").classList.toggle("hidden",role!=="admin");syncVersion=null;$('#login').classList.add('hidden');$('#app').classList.remove('hidden')}
 async function start(){try{let s=await api('/session');if(s.authenticated){showApp(s.role);await refresh();autoLocate()}else showLogin()}catch(e){showLogin()}}
 $('#login-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/login',json('POST',{username:$('#username').value,password:$('#password').value,code:$('#code').value}));$('#password').value='';$('#code').value='';$('#login-error').textContent='';showApp((await api('/session')).role);await refresh();autoLocate()}catch(err){$('#login-error').textContent=err.message}});
 $('#logout').onclick=async()=>{await api('/logout',{method:'POST'});showLogin()};

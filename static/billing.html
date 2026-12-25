@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Billing pilot · Building Brain</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <main class="content" style="max-width:720px;margin:3rem auto">
+    <h1>Billing pilot</h1>
+    <p>This test-mode billing pilot is disabled unless an operator explicitly configures it.</p>
+    <p id="billing-status" role="status">Loading billing status…</p>
+    <form id="checkout-form">
+      <label for="plan">Proposed plan</label>
+      <select id="plan">
+        <option value="starter">Starter</option>
+        <option value="professional">Professional</option>
+        <option value="enterprise">Enterprise</option>
+      </select>
+      <label for="interval">Billing interval</label>
+      <select id="interval">
+        <option value="monthly">Monthly</option>
+        <option value="annual">Annual</option>
+      </select>
+      <button class="btn primary" type="submit" disabled>Open test checkout</button>
+    </form>
+    <button id="portal" class="btn" type="button" disabled>Open billing portal</button>
+    <p><a href="/">Return to workspace</a></p>
+    <p id="billing-error" class="error" role="alert"></p>
+  </main>
+  <script src="/static/billing.js" defer></script>
+</body>
+</html>

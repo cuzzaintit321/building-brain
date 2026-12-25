@@ -23,6 +23,7 @@ from pypdf import PdfReader
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.access import Access
+from backend.billing import create_billing_router
 
 logger = logging.getLogger('building_brain')
 
@@ -318,6 +319,17 @@ def auth(request: Request):
     }:
         return user
     raise HTTPException(403, 'Insufficient workspace permissions')
+
+
+app.include_router(create_billing_router(db, auth))
+
+
+@app.get('/billing', dependencies=[Depends(auth)])
+def billing_page(request: Request):
+    actor = principal(request)
+    if not actor or actor.get('role') != 'admin':
+        raise HTTPException(403, 'Workspace administrator required')
+    return FileResponse(ROOT / 'static' / 'billing.html')
 
 
 @app.get('/api/sync', dependencies=[Depends(auth)])
