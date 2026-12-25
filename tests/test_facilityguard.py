@@ -1,5 +1,5 @@
 """Run against the existing Building Brain TestClient fixture."""
-from .conftest import property_, building_
+from .conftest import building_, property_
 
 
 def test_full_facilityguard_workflow(client):

@@ -1,8 +1,12 @@
 from __future__ import annotations
+
 from io import BytesIO
+
 from docx import Document
 from pypdf import PdfWriter
-from .conftest import property_,building_
+
+from .conftest import building_, property_
+
 
 def upload(client,p,b,filename,content):
     return client.post('/api/documents/upload',data={'property_id':p,'building_id':str(b) if b else ''},files={'file':(filename,content)})

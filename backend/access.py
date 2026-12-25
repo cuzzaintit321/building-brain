@@ -50,6 +50,8 @@ class Access:
                     token TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS used_codes(
                     identity TEXT PRIMARY KEY, step INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS enroll_attempts(
+                    ts INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS access_log(
                     at INTEGER NOT NULL, action TEXT NOT NULL, name TEXT NOT NULL);
             """)
@@ -58,7 +60,7 @@ class Access:
 
     def account(self, name):
         if name == "admin":
-            return dict(role="admin", hash=self.password, seed=self.admin_seed)
+            return {"role": "admin", "hash": self.password, "seed": self.admin_seed}
         if name in self.users:
             return self.users[name]
         with self.db() as c:
@@ -85,6 +87,7 @@ class Access:
             account = self.account(r[0])
             if account and hmac.compare_digest(request.session.get("tag", ""), self.tag(r[0], account)):
                 return {"username": r[0], "role": account["role"]}
+        return None
 
     def tag(self, name, account):
         return hmac.new(self.key, (name + ":" + account["hash"] + ":" +
@@ -121,6 +124,7 @@ class Access:
                     WHERE used_codes.step < excluded.step""", (digest(seed), step))
                 if not result.rowcount:
                     raise denied
+                c.execute("DELETE FROM used_codes WHERE step<?", (step - 10,))
             c.execute("DELETE FROM sessions WHERE expires<=? OR token=?",
                       (now, digest(request.session.get("sid", ""))))
             c.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(token), name, now+86400))
@@ -139,7 +143,7 @@ class Access:
                     CASE WHEN hash IS NOT NULL THEN 'active' WHEN expires>? THEN 'pending'
                     ELSE 'expired' END AS status FROM members ORDER BY name""", (int(time.time()),))]
                 events = [dict(r) for r in c.execute("SELECT * FROM access_log ORDER BY rowid DESC LIMIT 30")]
-            return dict(members=members, events=events, admin_mfa=bool(self.admin_seed))
+            return {"members": members, "events": events, "admin_mfa": bool(self.admin_seed)}
 
         @app.post("/api/team/invite")
         def invite(request: Request, payload: Invitation):
@@ -177,6 +181,13 @@ class Access:
 
         @app.post("/api/enroll")
         def enroll(payload: Enrollment):
+            now = int(time.time())
+            with self.db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                c.execute("DELETE FROM enroll_attempts WHERE ts<=?", (now - 60,))
+                if c.execute("SELECT COUNT(*) FROM enroll_attempts").fetchone()[0] >= 20:
+                    raise HTTPException(429, "Too many enrollment attempts", headers={"Retry-After": "60"})
+                c.execute("INSERT INTO enroll_attempts VALUES (?)", (now,))
             token = digest(payload.token)
             denied = HTTPException(400, "Invalid or expired invitation")
             with self.db() as c:

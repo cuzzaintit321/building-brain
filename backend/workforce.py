@@ -1,16 +1,18 @@
 """Opt-in, session-bound workforce location sharing for one private installation."""
 import asyncio
-from contextlib import asynccontextmanager
-import math
 import logging
+import math
 import secrets
 import time
-
-from fastapi import HTTPException, Request
-from pydantic import BaseModel, Field, ConfigDict
+from contextlib import asynccontextmanager
 from typing import Literal
 
+from fastapi import HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
+
 from backend.access import digest
+
+logger = logging.getLogger(__name__)
 
 NOTICE_VERSION = 1
 SHIFT_LIMIT = 12 * 3600
@@ -114,7 +116,7 @@ def register(app, db, access):
             try:
                 await asyncio.to_thread(maintain)
             except Exception:
-                logging.exception("Workforce retention cleanup failed")
+                logger.exception("Workforce retention cleanup failed")
 
     @asynccontextmanager
     async def lifespan(_app):
