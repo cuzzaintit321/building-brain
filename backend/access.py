@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 class Invitation(BaseModel):
     username: str = Field(pattern=r"^[a-z0-9_.-]{1,64}$")
-    role: Literal["viewer", "technician"]
+    role: Literal["viewer", "technician", "supervisor"]
 
 
 class Enrollment(BaseModel):
@@ -95,7 +95,9 @@ class Access:
 
     def logout(self, request):
         with self.db() as c:
-            c.execute("DELETE FROM sessions WHERE token=?", (digest(request.session.get("sid", "")),))
+            token = digest(request.session.get("sid", ""))
+            c.execute("DELETE FROM workforce_shifts WHERE session=?", (token,))
+            c.execute("DELETE FROM sessions WHERE token=?", (token,))
         request.session.clear()
         return {"ok": True}
 
@@ -171,6 +173,9 @@ class Access:
                 if not result.rowcount:
                     raise HTTPException(404, "Unknown member")
                 c.execute("DELETE FROM sessions WHERE name=?", (name,))
+                c.execute("DELETE FROM workforce_shifts WHERE username=?", (name,))
+                c.execute("DELETE FROM workforce_history WHERE username=?", (name,))
+                c.execute("DELETE FROM workforce_assignments WHERE technician=? OR supervisor=?", (name, name))
                 self.audit(c, action, name)
             return {"token": token} if action == "reset" else {"ok": True}
 

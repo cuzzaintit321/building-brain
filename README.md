@@ -8,11 +8,11 @@ Building Brain is a self-hosted maintenance workspace for the web, Android, and 
 
 [Set up the server](#deploy-the-web-workspace) · [Environment variables](#environment-variables) · [API endpoints](#api-endpoint-summary) · [Connect a phone](#connect-a-phone) · [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Mobile development](mobile/README.md)
 
-**Current release** — Web and mobile support one workspace with an administrator and optional named viewers and technicians. Both clients require a network connection. Existing sessions require a fresh login after this upgrade.
+**Current release** — Web and mobile support one workspace with an administrator and optional named viewers, technicians and supervisors. Both clients require a network connection. Existing sessions require a fresh login after this upgrade.
 
 ### Named workspace access
 
-Leave the username blank for the administrator. Viewers can read **all** workspace records and downloads. Technicians can also change work order status, complete preventive maintenance and add notes. The API rejects other writes even when a control is visible. Use separate installations for different customers.
+Leave the username blank for the administrator. Viewers can read **all** workspace records and downloads. Technicians can also change work order status, complete preventive maintenance and add notes. Supervisors have read-only access to ordinary workspace records plus location access for explicitly assigned technicians. The API rejects other writes even when a control is visible. Use separate installations for different customers.
 
 For a new installation, use **Team access** in the web sidebar. [Read the rollout and recovery instructions](RELEASE.md) before upgrading. A new invitation requires a password and an authenticator. Team access only manages accounts created through that page.
 
@@ -37,6 +37,7 @@ WORKSPACE_USERS='{"sam":{"role":"technician","hash":"HASH"}}'
 | Equipment | Register assets, models, serial numbers, and warranty dates | Search for equipment and check its location and model |
 | Preventive maintenance | Schedule recurring tasks and write checklists | Read checklists and mark tasks complete to advance the due date |
 | Field notes | Review notes and attach photos | Add and search text notes |
+| Workforce | Supervisor map, geofences, assignments, optional limited history | Explicit on-duty location sharing in the foreground |
 | Building knowledge | Index manuals, approve lessons, and ask questions with source references | Look up equipment and notes in the field |
 
 ## How the two apps stay connected
@@ -103,7 +104,21 @@ If the devices disagree, first compare the server address and selected property.
 
 Without an API key, the app returns relevant excerpts locally. Setting `OPENAI_API_KEY` in `.env` enables optional AI answers. The server sends the question, selected equipment details, and matching excerpts to OpenAI. Only use records you are authorized to share. Verify instructions against the correct manual and site procedures before acting.
 
-**Detect property** uses browser location permission and saved property centers. Under **Property GPS settings**, enter coordinates and a radius from 25 to 2,000 meters. Confirm the site manually when boundaries overlap or indoor accuracy is poor. The browser performs matching locally without continuously tracking technicians.
+**Detect property** uses browser location permission and saved property centers. Under **Property GPS settings**, enter coordinates and a radius from 25 to 2,000 meters. Confirm the site manually when boundaries overlap or indoor accuracy is poor. The browser performs property detection locally, independently of opt-in workforce sharing.
+
+## Workforce tracking
+
+Workforce tracking is **off by default**. It is separate from nearby-property detection and does not track users merely because they sign in.
+
+1. Use **Team access** to create individual technician and supervisor accounts. Administrators can manage tracking for the whole private installation; supervisors can see only their assigned technicians' shared locations. Viewers and other technicians cannot see workforce locations.
+2. Open **Workforce tracking** in the sidebar (or mobile More menu). Set the policy to enabled and select history retention: live only (default) or 1–30 days. Assign technicians to their supervisors. Existing sharing sessions end if the policy changes.
+3. On a technician's phone, sign in to the native app or open the web Workforce page, read the notice, grant foreground GPS permission, and press **Start location sharing**. Press **Stop sharing / clock out** before leaving work. On the native app, leaving the foreground stops collection; on web, hiding or leaving the Workforce page stops collection. No background permission or silent restart is used.
+4. Supervisors see fresh locations on the private geographic plot, estimated accuracy, last update, property geofence status, and in-progress work orders assigned to the exact account username. The map is not a street basemap. An optional explicit OpenStreetMap link shares that location with the external provider. Configure property coordinates and radii using Property GPS settings.
+5. The phone attempts a fresh fix approximately every 20 seconds; the supervisor view refreshes every five seconds. Locations older than 75 seconds are hidden and marked stale, and a session expires after three minutes without a fix or 12 hours total. Network failure may prevent immediate server confirmation of stopping; the local device stops collecting regardless. GPS can be inaccurate, spoofed, or unavailable indoors and is not proof of attendance or an emergency monitoring system.
+
+Only authenticated named technicians can submit their own fixes, using a live session and acknowledged policy. Admins control supervisor assignments. Policy changes, sharing starts/stops, and location access are audited in Team access. The server rejects expired, stale and invalid fixes and rate-limits submissions. Optional history is deleted after its retention period (a periodic cleanup runs every minute); the live-only option stores only the current shift's latest position. Sign-out, account reset/removal, and policy disable revoke current sharing. Keep backups private; existing backups may still contain earlier fixes, and verified restore clears workforce history and active shifts. Coordinate sharing is not transferred to the AI service.
+
+This release supports foreground tracking only. Confirm that your workplace notice, employee policies, and consent processes are appropriate before using real staff location data. Test with synthetic locations and real devices before deployment.
 
 ## Back up and update
 
@@ -206,7 +221,7 @@ Planned capabilities:
 - Before-and-after photos, signatures, timestamps and searchable audit history.
 - Shared building knowledge and repair history across authorized team members.
 - Reliable real-time synchronization, with offline queuing and conflict handling for field devices.
-- Optional property recognition using GPS; no continuous employee location tracking by default.
+- Optional property recognition using GPS and explicit foreground workforce sharing; no tracking by default.
 
 ### Roles and permissions
 

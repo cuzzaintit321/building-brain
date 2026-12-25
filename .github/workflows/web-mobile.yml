@@ -18,11 +18,11 @@ jobs:
       - run: pip install -r requirements-dev.txt ruff bandit
       - run: python -m pytest -q
       - run: python -m unittest -q test_snapshot.py
-      - run: node --check static/app.js && node --check static/team.js && node --check static/geolocation.js && node --check static/sw.js && node --check app/static/app.js && node --test tests/test_geolocation.cjs
+      - run: node --check static/app.js && node --check static/team.js && node --check static/geolocation.js && node --check static/workforce.js && node --check static/sw.js && node --check app/static/app.js && node --test tests/test_geolocation.cjs
       - run: ruff check .
       - run: bandit -r app backend scripts snapshot.py -ll
       - run: docker compose config -q
-      - run: pip install playwright && python tests/browser_sync.py
+      - run: pip install playwright && PYTHONPATH=. python tests/browser_sync.py && PYTHONPATH=. python tests/browser_workforce.py
   mobile:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[web only]'))
     runs-on: ubuntu-latest

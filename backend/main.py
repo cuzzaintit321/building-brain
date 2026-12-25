@@ -23,6 +23,7 @@ from pypdf import PdfReader
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.access import Access
+from backend.workforce import register as register_workforce
 
 logger = logging.getLogger('building_brain')
 
@@ -293,7 +294,7 @@ for name, account in USERS.items():
         not re.fullmatch(r'[a-z0-9_.-]{1,64}', name)
         or name == 'admin'
         or not isinstance(account, dict)
-        or account.get('role') not in ('viewer', 'technician')
+        or account.get('role') not in ('viewer', 'technician', 'supervisor')
         or not re.fullmatch(r'[0-9a-f]{32}:[0-9a-f]{64}', account.get('hash', ''))
     ):
         raise RuntimeError('Invalid WORKSPACE_USERS account')
@@ -302,6 +303,8 @@ for name, account in USERS.items():
 access = Access(db, USERS, PASSWORD, os.getenv('ADMIN_TOTP_SECRET', ''))
 access.register(app, SECRET)
 principal = access.principal
+
+register_workforce(app, db, access)
 
 
 def auth(request: Request):

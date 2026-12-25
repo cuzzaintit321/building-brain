@@ -10,7 +10,11 @@ An Android and iOS field client for the same FastAPI workspace that serves Build
 4. Choose a property. Use **Work orders** to open a ticket, start it and mark it complete. **Equipment** shows asset locations and models. **Scheduled** shows preventive maintenance and advances a task's due date when you mark it done. **Notes** adds text to the shared property history.
 5. Look for **Connected**. Both clients check for changes every five seconds while active. Pull down on the phone or click **Refresh** on the web for an immediate update. The web app defers redraws during edits and AI chats.
 
-The client sends the workspace password to the selected server at login and uses its signed session cookie for subsequent requests. Sign out while connected before handing over a device. This preview uses a single administrator account. Keep it on a trusted private network with HTTPS and use sample data for testing. It has no offline write queue, separate technician accounts or background synchronization.
+The client sends the workspace password to the selected server at login and uses its signed session cookie for subsequent requests. Sign out while connected before handing over a device. This preview supports named accounts. Keep it on a trusted private network with HTTPS and use sample data for testing. It has no offline write queue or background synchronization.
+
+### On-duty sharing
+
+When the administrator enables Workforce tracking, a named technician sees an on-duty location card after sign-in. Read the consent prompt, allow foreground location permission, and start sharing. The app attempts a location fix every 20 seconds while active. Stop sharing before finishing work; switching apps, locking the phone or signing out stops local collection, and expired sessions never resume silently. The web supervisor view marks old fixes stale. See the [workforce guide](../README.md#workforce-tracking). A new native build is required for the location permission module.
 
 ## Build from source
 

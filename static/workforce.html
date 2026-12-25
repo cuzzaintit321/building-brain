@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Workforce · Building Brain</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/workforce.css">
+<script defer src="/static/workforce.js"></script>
+</head>
+<body>
+<header><a href="/">← Building Brain</a><span id="identity"></span></header>
+<main>
+<h1>Workforce</h1>
+<p id="message" role="status" aria-live="polite">Connecting…</p>
+<section id="worker" hidden>
+<h2>On-duty location sharing</h2>
+<p id="notice"></p>
+<p>Only share while working. Keep this page visible and your phone awake. GPS can be inaccurate inside buildings; this is not proof of attendance or a safety monitoring service.</p>
+<label id="ack-label"><input type="checkbox" id="ack"> I have read the tracking notice and choose to share my location while on duty.</label>
+<div class="actions"><button id="start">Start sharing</button><button id="stop" class="danger" hidden>Stop sharing / clock out</button></div>
+<p id="sharing" role="status"></p>
+</section>
+<div id="manager" hidden>
+<div id="metrics" class="metrics"></div>
+<section>
+<div class="heading"><h2>Live workforce map</h2><span id="updated" class="muted">Waiting for data</span></div>
+<p class="muted">Private geographic plot of fresh worker fixes and saved property boundaries. No external map service receives coordinates automatically. Not a street map.</p>
+<svg id="map" viewBox="0 0 800 440" role="img" aria-label="Relative geographic positions of workers and nearby properties"></svg>
+<p class="legend"><span class="key worker-key"></span> Worker <span class="key property-key"></span> Property/geofence · north is up</p>
+<div id="workers" class="workers"></div>
+</section>
+<section id="history-panel" hidden>
+<h2>Location history</h2>
+<p>Up to 200 most recent retained fixes for a permitted technician. Times are shown in your local timezone.</p>
+<div class="actions"><label>Technician <select id="history-worker"></select></label><button id="history-load">View history</button><button id="history-clear" class="secondary">Clear view</button></div>
+<div id="history" class="history" aria-live="polite"></div>
+</section>
+</div>
+<div id="settings" hidden>
+<section><h2>Tracking policy</h2>
+<p>Disabled by default. Enabling permits named technicians to start voluntary on-duty sharing. Changing policy ends active sharing sessions; disabling deletes live locations and retained fixes. Backups may retain older data.</p>
+<form id="policy"><label><input type="checkbox" id="enabled"> Enable on-duty location sharing</label>
+<label>Location history retention <select id="retention"><option value="0">None — live only</option><option value="1">1 day</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></label>
+<button>Save policy</button></form></section>
+<section><h2>Supervisor assignments</h2><p>Only administrators and assigned supervisors can view a worker's shared coordinates. Assign active named accounts from <a href="/static/team.html">Team access</a>.</p>
+<form id="assign"><label>Supervisor <select id="supervisors" required></select></label><label>Technician <select id="technicians" required></select></label><button>Assign</button></form>
+<div id="assignments"></div></section></div>
+</main>
+</body></html>
