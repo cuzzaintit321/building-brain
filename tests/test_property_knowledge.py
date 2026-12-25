@@ -1,7 +1,7 @@
-import importlib.util
-from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
+from backend import main as backend_main
+import importlib
 
 @pytest.fixture
 def brain(monkeypatch,tmp_path):
@@ -9,10 +9,8 @@ def brain(monkeypatch,tmp_path):
     monkeypatch.setenv('SECRET_KEY','test-secret-only')
     monkeypatch.setenv('ADMIN_PASSWORD','test-password-only')
     monkeypatch.delenv('OPENAI_API_KEY',raising=False)
-    spec=importlib.util.spec_from_file_location('brain_knowledge_test',Path(__file__).resolve().parents[1]/'backend'/'main.py')
-    mod=importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    with TestClient(mod.app) as client:
+    reloaded=importlib.reload(backend_main)
+    with TestClient(reloaded.app) as client:
         assert client.post('/api/login',json={'password':'test-password-only'}).status_code==200
         yield client
 

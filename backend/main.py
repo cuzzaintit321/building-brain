@@ -135,7 +135,6 @@ class WorkspaceMiddleware:
                     if not plan:
                         return await JSONResponse({'detail':'Active subscription required'},status_code=402)(scope,receive,send)
                 if os.getenv('TENANT_SUBSCRIPTION_REQUIRED','false').lower()=='true' and path.startswith('/api/') and not path.startswith(('/api/billing/','/api/tenant/')) and path not in ('/api/session','/api/logout'):
-                    from starlette.concurrency import run_in_threadpool
                     from .entitlements import active_plan
                     try:
                         plan=await run_in_threadpool(active_plan)
